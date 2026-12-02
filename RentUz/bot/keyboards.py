@@ -24,8 +24,24 @@ def label_for(entry: dict, language: str) -> str:
     return str(entry)
 
 
+def _active_city_keys() -> list[str]:
+    """Города, доступные для выбора. ACTIVE_CITIES=all — все города из locations.json."""
+    from config import ACTIVE_CITIES
+    if not ACTIVE_CITIES or ACTIVE_CITIES.lower() == "all":
+        return list(LOCATIONS)
+    wanted = {key.strip().lower() for key in ACTIVE_CITIES.split(",") if key.strip()}
+    keys = [key for key in LOCATIONS if key in wanted]
+    return keys or list(LOCATIONS)
+
+
 def city_options(language: str) -> list[tuple[str, str]]:
-    return [(key, label_for(value["name"], language)) for key, value in LOCATIONS.items()]
+    return [(key, label_for(LOCATIONS[key]["name"], language)) for key in _active_city_keys()]
+
+
+def single_district(city_key: str | None) -> dict | None:
+    """Если в городе один «район» (как в Алмалыке), шаг выбора района не нужен."""
+    entries = district_entries(city_key) if city_key else []
+    return entries[0] if len(entries) == 1 else None
 
 
 def city_entry(city_key: str) -> dict | None:

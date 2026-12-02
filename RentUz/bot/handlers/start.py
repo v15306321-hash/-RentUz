@@ -49,6 +49,7 @@ from keyboards import (
     language_keyboard,
     main_menu_keyboard,
     microdistrict_keyboard,
+    single_district,
     money,
     nav_rows,
     phone_keyboard,
@@ -121,6 +122,9 @@ def _has_microdistricts(data: dict) -> bool:
 
 
 def _step_needed(step: str, data: dict) -> bool:
+    if step == "district":
+        # В Алмалыке один «район» — сразу переходим к микрорайонам.
+        return single_district(data.get("city_key")) is None
     if step == "custom_district":
         return bool(data.get("district_custom"))
     if step == "microdistrict":
@@ -510,7 +514,11 @@ async def menu_fee(message: Message, state: FSMContext):
     await message.answer(text, reply_markup=main_menu_keyboard(language))
 
 
-@router.message(F.text.in_(all_variants("menu_referral")))
+# Старые подписи кнопки остаются рабочими у тех, у кого в Telegram ещё старая клавиатура.
+LEGACY_REFERRAL_LABELS = ["🎁 Скидки -20%", "🎁 Chegirmalar -20%"]
+
+
+@router.message(F.text.in_(all_variants("menu_referral") + LEGACY_REFERRAL_LABELS))
 async def menu_referral(message: Message, state: FSMContext):
     language = await _language(message, state)
     stats = await referral_stats(message.from_user.id)
@@ -659,7 +667,9 @@ async def listing_city(message: Message, state: FSMContext):
     if not selected:
         await message.answer(tr(language, "invalid_choice"), reply_markup=city_keyboard(language, back=False))
         return
-    await state.update_data(city_key=selected[0], city=selected[1], district=None, microdistrict=None,
+    only = single_district(selected[0])
+    await state.update_data(city_key=selected[0], city=selected[1],
+                            district=label_for(only["name"], "ru") if only else None, microdistrict=None,
                             district_custom=False, micro_custom=False)
     await _go_next(message, state, "city")
 
