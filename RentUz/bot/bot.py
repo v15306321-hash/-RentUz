@@ -82,8 +82,12 @@ async def set_commands(bot: Bot) -> None:
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     await init_db()
-    from services.crypto_pay import check_token
-    log.info("Crypto Pay token check: %s", await check_token())
+    from config import CRYPTO_PAY_ENABLED
+    if CRYPTO_PAY_ENABLED:
+        from services.crypto_pay import check_token
+        log.info("Crypto Pay token check: %s", await check_token())
+    else:
+        log.info("Crypto Pay is disabled (CRYPTO_PAY_ENABLED=off)")
 
     bot = Bot(token=BOT_TOKEN)
     dp = create_dispatcher()

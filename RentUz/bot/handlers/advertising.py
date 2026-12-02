@@ -11,7 +11,7 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from config import OWNER_CHAT_ID, PAYMENT_CARDS, PAYMENT_RECIPIENT
+from config import CRYPTO_PAY_ENABLED, OWNER_CHAT_ID, PAYMENT_CARDS, PAYMENT_RECIPIENT
 from database.db import (
     activate_ad,
     create_advertising_request,
@@ -130,7 +130,7 @@ async def advertising_payment_method(message: Message, state: FSMContext):
         await state.set_state(None)
         return
 
-    if message.text == "Crypto Pay":
+    if message.text == "Crypto Pay" and CRYPTO_PAY_ENABLED:
         await message.answer(tr(language, "crypto_creating"))
         try:
             rate = Decimal(str(await get_usd_uzs_rate()))
