@@ -47,6 +47,11 @@ PAYMENT_CARDS = {
     "Uzum Bank": ("uzum_bank", os.getenv("CARD_UZUM", "4916 9903 1742 4379")),
 }
 
+# Города, которые бот показывает при подаче объявления и при поиске (ключи из data/locations.json).
+# Временно только Алмалык и Ташкент. Вернуть все города: ACTIVE_CITIES=all в Render → Environment
+# (или поменять значение по умолчанию ниже на "all").
+ACTIVE_CITIES = os.getenv("ACTIVE_CITIES", "almalyk,tashkent").strip()
+
 # Акция «первое объявление бесплатно». Дата включительно (по Ташкенту), формат ГГГГ-ММ-ДД.
 # Чтобы продлить — поменяйте дату в Render → Environment; чтобы выключить — PROMO_FREE_FIRST_UNTIL=off
 PROMO_FREE_FIRST_UNTIL = os.getenv("PROMO_FREE_FIRST_UNTIL", "2026-12-19").strip()
