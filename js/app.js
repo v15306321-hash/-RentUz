@@ -120,7 +120,7 @@ const card=o=>{const f=FAV.includes(o.id),s=o.status||'free';return`<article cla
 function draw(){$('#dtabs').innerHTML=DL.map(d=>`<button data-d="${d}" class="${d===dl?'on':''}">${t(DLK[d])}</button>`).join('');$('#tabs').innerHTML=[['all',t('all')],...CAT.map(c=>[c.k,c.t])].map(([k,t])=>`<button data-k="${k}" class="${k===cur?'on':''}">${t}</button>`).join('');
 const r=rows(),s=F.sort;if(s)r.sort((a,b)=>s==='p'?a.price-b.price:s==='d'?b.price-a.price:b.area-a.area);
 $('#fn').textContent=FAV.length;$('#fv').classList.toggle('on',F.fav);$('#fc').textContent=t('found',{n:r.length});updFltCount();
-$('#gal').innerHTML=r.map(card).join('')||(A.some(o=>o.city===city)?`<p class="note">${t('no_match')}</p>`:`<div class="empty"><b>${t('empty_title',{city:cityName(city)})}</b><p>${t('empty_text')}</p><a class="btn" href="${OWNER_BOT}?start=list" target="_blank" rel="noopener">${t('empty_btn')}</a></div>`)}
+$('#gal').innerHTML=r.map(card).join('')||(botLoading&&!A.some(o=>o.city===city)?`<p class="note">${t('loading_listings')}</p>`:A.some(o=>o.city===city)?`<p class="note">${t('no_match')}</p>`:`<div class="empty"><b>${t('empty_title',{city:cityName(city)})}</b><p>${t('empty_text')}</p><a class="btn" href="${OWNER_BOT}?start=list" target="_blank" rel="noopener">${t('empty_btn')}</a></div>`)}
 const sel=k=>{cur=k;draw()};
 const fillDist=()=>{const available=[...new Set([...CT[city].d,...A.filter(x=>x.city===city).map(x=>x.district).filter(Boolean)])];$('#flt [name=dist]').innerHTML=`<option value="">${t('all_districts')}</option>`+available.map(x=>`<option>${x}</option>`).join('');F.dist=''};
 $('#flt').oninput=e=>{if(e.target.name){F[e.target.name]=e.target.value;draw()}};
@@ -265,15 +265,22 @@ async function apiGet(path){
   try{const r=await fetch(`${API_BASE}${path}`,{cache:'no-store',signal:ctrl.signal});if(!r.ok)throw new Error(`API HTTP ${r.status}`);return await r.json()}
   finally{clearTimeout(timer)}
 }
+/* Бесплатный сервер бота засыпает: пока он просыпается, показываем объявления, сохранённые с прошлого визита. */
+const BOT_CACHE='rent_bot_listings_v1';
+function cachedBot(){try{const c=JSON.parse(localStorage.getItem(BOT_CACHE)||'null');return c&&Date.now()-c.t<14*864e5&&Array.isArray(c.items)?c.items:null}catch(_){return null}}
+function applyBotListings(items,initial){if(!Array.isArray(items))return;
+  A=[...items.map(fromBot),...A.filter(item=>item.source!=='telegram_bot'&&item.source!=='bot')];
+  if(initial)return;const d=F.dist;fillDist();if(d){F.dist=d;$('#flt [name=dist]').value=d}drawDirs();draw();route()}
+var botLoading=false;
 async function loadBotListings(){
   if(!API_ENABLED)return;
+  botLoading=true;if(!$('#gal .lc'))draw();
   try{
     const payload=await apiGet('/api/listings');
-    const remote=(Array.isArray(payload)?payload:Array.isArray(payload.items)?payload.items:[]).map(fromBot);
-    A=[...remote,...A.filter(item=>item.source!=='telegram_bot'&&item.source!=='bot')];
-    const d=F.dist;fillDist();if(d){F.dist=d;$('#flt [name=dist]').value=d}
-    drawDirs();draw();route();
-  }catch(error){console.warn('RENT UZBEKISTAN API is unavailable; the static catalogue remains active.',error)}
+    const items=Array.isArray(payload)?payload:Array.isArray(payload.items)?payload.items:[];
+    try{localStorage.setItem(BOT_CACHE,JSON.stringify({t:Date.now(),items}))}catch(_){}
+    botLoading=false;applyBotListings(items);
+  }catch(error){botLoading=false;draw();console.warn('RENT UZBEKISTAN API is unavailable; the static catalogue remains active.',error)}
 }
 async function loadBotAds(){
   if(!API_ENABLED)return;
@@ -322,8 +329,13 @@ function heroVideo(){
 }
 DESK.addEventListener?.('change',heroVideo);
 
+/* Временно показываем только города из js/config.js (RENT_ACTIVE_CITIES) */
+const ACTIVE=Array.isArray(window.RENT_ACTIVE_CITIES)&&window.RENT_ACTIVE_CITIES.some(c=>CT[c])?window.RENT_ACTIVE_CITIES.filter(c=>CT[c]):Object.keys(CT);
+$$('#cu button').forEach(b=>{if(!ACTIVE.includes(b.dataset.c))b.closest('li').hidden=true});
+const okCity=c=>CT[c]&&ACTIVE.includes(c);
 let sv=null;try{sv=localStorage.getItem('city')}catch(_){}
 /* Ссылка из бота: ?city=Ташкент&deal=sale — открыть сразу нужный город и тип сделки. */
 const QS=new URLSearchParams(location.search),qCity=QS.get('city');if(QS.get('deal')==='sale')dl='Приобрести';else if(QS.get('deal')==='daily')dl='Посуточно';
-setCity(CT[qCity]?qCity:CT[sv]?sv:'Алмалык');route();
+applyBotListings(cachedBot(),true);
+setCity(okCity(qCity)?qCity:okCity(sv)?sv:ACTIVE[0]);route();
 loadBotListings();loadBotAds();

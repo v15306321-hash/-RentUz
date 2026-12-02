@@ -105,9 +105,10 @@ monitor = SecurityMonitor()
 
 # --------------------------------------------------------------------- HTTP
 
-# Сайт делает ~3 запроса к API на открытие страницы плюс фото — 120 запросов в минуту с одного IP хватает с запасом.
-API_PER_IP = RateLimiter(limit=120, period=60)
-API_GLOBAL = RateLimiter(limit=3000, period=60, max_keys=1)
+# Сайт делает 2 запроса к API на открытие страницы плюс фото (до ~10 на объявление).
+# У мобильных операторов многие абоненты выходят с одного IP, поэтому лимит с запасом.
+API_PER_IP = RateLimiter(limit=600, period=60)
+API_GLOBAL = RateLimiter(limit=10000, period=60, max_keys=1)
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
