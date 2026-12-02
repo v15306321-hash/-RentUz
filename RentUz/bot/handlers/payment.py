@@ -12,7 +12,8 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, Message
 
-from config import OWNER_CHAT_ID, PAYMENT_CARDS, PAYMENT_RECIPIENT, SITE_URL
+from security import MAX_RECEIPT_BYTES, admin_denied
+from config import CRYPTO_PAY_ENABLED, OWNER_CHAT_ID, PAYMENT_CARDS, PAYMENT_RECIPIENT, SITE_URL
 from database.db import (
     has_previous_listing,
     get_order,
@@ -128,7 +129,7 @@ async def payment_method_handler(message: Message, state: FSMContext):
         await state.set_state(None)
         return
 
-    if message.text == "Crypto Pay":
+    if message.text == "Crypto Pay" and CRYPTO_PAY_ENABLED:
         await create_crypto_payment(message, state, order, language)
         return
     if message.text not in METHODS:
@@ -190,7 +191,9 @@ async def receive_payment_receipt(message: Message, state: FSMContext):
     if message.photo:
         file_id, is_photo = message.photo[-1].file_id, True
     else:
-        if (message.document.mime_type or "").lower() != "application/pdf":
+        if (message.document.mime_type or "").lower() != "application/pdf" \
+                or not (message.document.file_name or "").lower().endswith(".pdf") \
+                or (message.document.file_size or 0) > MAX_RECEIPT_BYTES:
             await message.answer(tr(language, "receipt_pdf_only"))
             return
         file_id, is_photo = message.document.file_id, False
@@ -284,7 +287,10 @@ async def check_crypto_payment(callback: CallbackQuery, state: FSMContext):
 # ------------------------------------------------------------------ администратор
 
 def _is_owner(callback: CallbackQuery | Message) -> bool:
-    return callback.from_user.id == OWNER_CHAT_ID
+    if callback.from_user.id == OWNER_CHAT_ID:
+        return True
+    admin_denied(callback.from_user.id, getattr(callback, "data", None) or "")
+    return False
 
 
 def _callback_id(callback: CallbackQuery) -> int | None:

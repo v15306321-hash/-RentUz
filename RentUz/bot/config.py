@@ -30,6 +30,9 @@ OWNER_CHAT_ID = int(_required("OWNER_CHAT_ID"))   # Telegram ID админист
 
 # --- Необязательные ---
 CRYPTO_PAY_TOKEN = os.getenv("CRYPTO_PAY_TOKEN", "").strip()
+# Способ оплаты Crypto Pay (USDT) убран из меню оплаты. Вернуть: CRYPTO_PAY_ENABLED=on в Render → Environment.
+# Уже созданные счета Crypto Pay по-прежнему можно проверить кнопкой «Проверить оплату».
+CRYPTO_PAY_ENABLED = os.getenv("CRYPTO_PAY_ENABLED", "off").strip().lower() in ("1", "on", "true", "yes")
 BOT_USERNAME = os.getenv("BOT_USERNAME", "Arenda_UZB_bot").lstrip("@")
 SITE_URL = (os.getenv("SITE_URL") or "https://rentuz-1.onrender.com").strip().rstrip("/")  # адрес сайта
 

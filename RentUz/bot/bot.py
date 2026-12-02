@@ -17,6 +17,7 @@ from database.db import close_db, init_db
 from database.fsm_storage import PostgresStorage
 from handlers import admin, advertising, fallback, my_listings, payment, start
 from localization import tr
+from security import FloodMiddleware, monitor
 from web.server import build_app
 
 log = logging.getLogger("bot")
@@ -24,6 +25,8 @@ log = logging.getLogger("bot")
 
 def create_dispatcher() -> Dispatcher:
     dp = Dispatcher(storage=PostgresStorage())
+    from config import OWNER_CHAT_ID
+    dp.update.outer_middleware(FloodMiddleware(OWNER_CHAT_ID))  # антифлуд: защита от ботов
     # Порядок важен: в start — команды и кнопки главного меню (работают с любого шага).
     dp.include_router(admin.router)  # команды администратора — первыми, работают с любого шага
     dp.include_router(start.router)
@@ -82,11 +85,17 @@ async def set_commands(bot: Bot) -> None:
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     await init_db()
-    from services.crypto_pay import check_token
-    log.info("Crypto Pay token check: %s", await check_token())
+    from config import CRYPTO_PAY_ENABLED
+    if CRYPTO_PAY_ENABLED:
+        from services.crypto_pay import check_token
+        log.info("Crypto Pay token check: %s", await check_token())
+    else:
+        log.info("Crypto Pay is disabled (CRYPTO_PAY_ENABLED=off)")
 
     bot = Bot(token=BOT_TOKEN)
     dp = create_dispatcher()
+    from config import OWNER_CHAT_ID
+    monitor.attach(lambda text: bot.send_message(OWNER_CHAT_ID, text))  # оповещения о всплеске атак
     secret = WEBHOOK_SECRET or hashlib.sha256(BOT_TOKEN.encode()).hexdigest()[:48]
     use_webhook = bool(WEBHOOK_BASE_URL)
 

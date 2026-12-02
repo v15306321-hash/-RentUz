@@ -154,6 +154,9 @@ def _clean_dsn(dsn: str) -> str:
     """Neon добавляет channel_binding=require — asyncpg его не понимает."""
     parts = urlsplit(dsn)
     query = [(k, v) for k, v in parse_qsl(parts.query) if k != "channel_binding"]
+    # База доступна только по зашифрованному соединению (кроме локальной разработки).
+    if parts.hostname not in ("localhost", "127.0.0.1") and not any(k == "sslmode" for k, _ in query):
+        query.append(("sslmode", "require"))
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 

@@ -158,8 +158,9 @@ PAYMENT_LABELS = ["Click", "Humo", "Uzum Bank", "Crypto Pay"]
 
 
 def payment_keyboard(language: str) -> ReplyKeyboardMarkup:
-    labels = PAYMENT_LABELS
-    return nav_rows([[labels[0], labels[1]], [labels[2], labels[3]]], language)
+    from config import CRYPTO_PAY_ENABLED
+    labels = PAYMENT_LABELS if CRYPTO_PAY_ENABLED else [x for x in PAYMENT_LABELS if x != "Crypto Pay"]
+    return nav_rows([labels[i:i + 2] for i in range(0, len(labels), 2)], language)
 
 
 def rooms_keyboard(language: str) -> ReplyKeyboardMarkup:

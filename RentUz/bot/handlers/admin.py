@@ -10,6 +10,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
 from config import OWNER_CHAT_ID
+from security import admin_denied
 from database.db import get_order_by_number, pool
 from handlers.payment import _unpublish
 from services.channels import check_channels
@@ -30,6 +31,7 @@ async def my_id(message: Message):
 
 @router.message(Command(*ADMIN_COMMANDS), F.func(lambda m: m.from_user.id != OWNER_CHAT_ID))
 async def not_owner(message: Message):
+    admin_denied(message.from_user.id, (message.text or "")[:40])
     await message.answer(
         "⛔ Эта команда доступна только администратору.\n"
         f"Ваш Telegram ID: <code>{message.from_user.id}</code>\n"
