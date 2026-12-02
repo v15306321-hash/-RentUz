@@ -1,0 +1,13 @@
+# Секреты и локальные файлы — никогда не загружать в GitHub
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# Сборка сайта для Render (создаётся командой сборки)
+public/

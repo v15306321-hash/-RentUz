@@ -1,95 +1,3 @@
-<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>Админ-панель — Аренда</title>
-<style>
-[hidden]{display:none!important}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f6f0e4;color:#16222e}
-main{max-width:1100px;margin:0 auto;padding:20px}
-h1{font-size:22px;margin:0 0 14px}
-button,select,input,textarea{font:inherit}
-.b{padding:9px 16px;border-radius:99px;border:0;background:#0f2744;color:#fff;cursor:pointer;display:inline-block}
-.b.g{background:#fff;color:#0f2744;border:1px solid #c9c2b4}
-.b.r{background:#b4573f}
-.b:disabled{opacity:.55;cursor:not-allowed}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
-.hint{font-size:13px;color:#6a6358;margin:0 0 14px}
-.w{overflow-x:auto}
-table{width:100%;border-collapse:collapse;background:#fffaf2;border-radius:14px;overflow:hidden}
-th,td{padding:8px 10px;border-bottom:1px solid #e5ddcc;text-align:left;font-size:14px}
-td img{width:56px;height:42px;object-fit:cover;border-radius:6px;display:block}
-dialog{border:0;border-radius:20px;width:min(700px,calc(100% - 20px));max-height:94vh;padding:22px;overflow:auto}
-dialog::backdrop{background:rgba(8,18,32,.7)}
-.f{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.f label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#6a6358}
-.f .c{grid-column:1/-1}
-.f input:not([type=file]),.f select,.f textarea{padding:9px;border:1px solid #c9c2b4;border-radius:10px;width:100%;background:white;color:#16222e}
-#lg{display:grid;place-items:center;min-height:100vh}
-#lf{background:#fffaf2;padding:28px;border-radius:20px;display:flex;flex-direction:column;gap:12px;width:min(320px,90%)}
-#lf input{padding:10px;border:1px solid #c9c2b4;border-radius:10px}
-.upload-box{border:1px dashed #a9a08f;border-radius:14px;padding:14px;background:#fffdf8;display:flex;flex-direction:column;gap:9px}
-.upload-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.file-label{position:relative;overflow:hidden}
-.file-label input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-#photoGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:10px}
-.photo-card{position:relative;border:1px solid #e5ddcc;border-radius:10px;padding:6px;background:#fff;min-width:0}
-.photo-card img{display:block;width:100%;height:94px;object-fit:cover;border-radius:7px;background:#eee}
-.photo-card span{display:block;font-size:11px;color:#6a6358;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.photo-card button{margin-top:5px;width:100%;padding:5px 8px;font-size:12px}
-.upload-note{font-size:12px;color:#6a6358;margin:0}
-#uploadStatus{font-size:12px;color:#0f6042;min-height:18px}
-.asset-panel{margin:18px 0;padding:16px;border:1px solid #e5ddcc;border-radius:16px;background:#fffaf2}
-.asset-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.asset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:14px}
-.asset-card{min-width:0;border:1px solid #e5ddcc;border-radius:12px;padding:10px;background:#fff}
-.asset-card img,.asset-empty{display:block;width:100%;height:116px;object-fit:cover;border-radius:8px;background:#eee}
-.asset-empty{display:grid;place-items:center;color:#6a6358;font-size:12px;text-align:center;padding:10px}
-.asset-card strong{display:block;font-size:13px;margin:8px 0}
-.asset-card .b{font-size:12px;padding:7px 10px;margin-top:7px}
-.asset-card input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.asset-file{position:relative;overflow:hidden}
-.asset-link-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin-top:14px;padding:12px;border:1px solid #e5ddcc;border-radius:12px;background:#fff}
-.asset-link-editor label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#6a6358}
-.asset-link-editor input{width:100%;min-width:0;padding:9px 11px;border:1px solid #c9c2b4;border-radius:10px;background:#fff;color:#16222e}
-#assetStatus{font-size:12px;color:#0f6042;min-height:18px;margin-top:8px}
-@media(max-width:600px){.f{grid-template-columns:1fr}.f .c{grid-column:auto}main{padding:14px}dialog{padding:16px}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.asset-link-editor{grid-template-columns:1fr}.asset-link-editor .b{width:100%}}
-</style>
-</head>
-<body>
-<div id="lg"><form id="lf"><h1>Админ-панель</h1><input type="password" id="pw" placeholder="Пароль" autocomplete="current-password" required><button class="b">Войти</button></form></div>
-<main id="ap" hidden>
-  <h1>Объекты</h1>
-  <div class="bar">
-    <select id="fc" aria-label="Город"></select>
-    <button class="b" id="add">Добавить объект</button>
-    <button class="b g" id="ex">Скачать listings.js</button>
-    <label class="b g">Загрузить файл с объектами<input type="file" id="im" accept=".js,.json" hidden></label>
-    <button class="b g" id="rs">Сбросить локальные изменения</button>
-  </div>
-  <p class="hint">Изменения каталога сохраняются в этом браузере. Чтобы обновить каталог у всех посетителей, скачайте listings.js и замените им файл data/listings.js на хостинге.</p>
-  <section class="asset-panel">
-    <div class="asset-head"><div><h2>Изображения сайта</h2><p class="hint">Меняйте фон главной страницы, обложки категорий, городские изображения, предпросмотр ссылок и рекламный баннер. Для блока «Здесь могла быть ваша реклама» также можно отдельно изменить адрес перехода. Фото объектов редактируются внутри карточки.</p></div>
-      <div class="bar"><button class="b g" id="exportAssets" type="button">Скачать site-assets.js</button><label class="b g">Импорт настроек сайта<input type="file" id="importAssets" accept=".js,.json,application/json,text/javascript" hidden></label></div></div>
-    <div id="assetGrid" class="asset-grid"></div>
-    <div class="asset-link-editor">
-      <label for="adLinkInput">Ссылка рекламного блока «Здесь могла быть ваша реклама»
-        <input type="url" id="adLinkInput" placeholder="https://example.com" autocomplete="url" inputmode="url">
-      </label>
-      <button class="b" id="saveAdLink" type="button">Сохранить ссылку</button>
-    </div>
-    <div id="assetStatus" role="status" aria-live="polite"></div>
-    <p class="hint">После изменений скачайте site-assets.js и замените файл data/site-assets.js в репозитории сайта, затем отправьте commit/push в GitHub. После повторного развёртывания Render обновит баннер и ссылку для всех посетителей. До экспорта локальные изменения видны только в этом браузере.</p>
-  </section>
-  <div class="w"><table><thead><tr><th></th><th>Название</th><th>Район</th><th>Цена, сум</th><th>Статус</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
-</main>
-<dialog id="dg"><form id="ef" method="dialog" class="f"></form></dialog>
-<script src="../data/listings.js"></script>
-<script src="../data/site-assets.js"></script>
-<script>
 'use strict';
 /* Пароль хранится только в виде хэша PBKDF2 (310 000 итераций) — в коде его не прочитать. */
 const PW_SALT='7c6b420bc3a2c2400d73fc14c82a4e87',PW_HASH='7745f743331314f9e87fb176cffeb31bd234cc8d05fd9456ca79af284b52ed48',PW_ITER=310000,K='arenda_listings_v1',ASSET_KEY='rent_site_assets_v1',MAX_PHOTOS=12,MAX_LISTINGS_CHARS=2200000;
@@ -119,6 +27,7 @@ const FLD=[
   ['district','Район'],['area','Площадь, м²','number'],['rooms','Комнат (0 — не жилое)','number'],
   ['floor','Этаж / участок'],['price','Цена, сум','number'],['status','Статус',STS],
   ['phone','Телефон владельца (пусто — общий)'],['owner','Имя владельца'],
+  ['tg','Ссылка кнопки «Написать в Telegram» (пусто — кнопки нет)','url'],
   ['desc','Описание','textarea'],['features','Преимущества (по одному в строке)','textarea']
 ];
 let city=CITIES[0],photoDraft=[],uploading=false;
@@ -143,7 +52,7 @@ function saveSiteAssets(){
   catch(error){alert(error.message||'Не удалось сохранить изображения в браузере.');return false;}
 }
 renderAssetGrid();
-$('#adLinkInput').value=siteAssets.ad_link||'https://t.me/Resell_Tashkent';
+$('#adLinkInput').value=siteAssets.ad_link||'https://t.me/Arenda_UZB_bot?start=ad';
 $('#saveAdLink').addEventListener('click',()=>{
   const value=$('#adLinkInput').value.trim();
   if(value){
@@ -179,8 +88,8 @@ function edit(id){
   $('#ef').innerHTML=FLD.map(([k,l,t])=>{
     const v=o[k]??'',c=t==='textarea'||k==='title'?' class="c"':'';let control;
     if(t==='textarea')control=`<textarea name="${k}" rows="3">${esc(Array.isArray(v)?v.join('\n'):v)}</textarea>`;
-    else if(t&&t!=='number')control=`<select name="${k}">${opts(t,v)}</select>`;
-    else control=`<input name="${k}" type="${t||'text'}" value="${esc(v)}">`;
+    else if(t&&t!=='number'&&t!=='url')control=`<select name="${k}">${opts(t,v)}</select>`;
+    else control=`<input name="${k}" type="${t||'text'}" value="${esc(v)}"${t==='url'?' placeholder="https://t.me/username" inputmode="url"':''}>`;
     return `<label${c}>${l}${control}</label>`;
   }).join('')+
   `<section class="c upload-box">
@@ -219,7 +128,7 @@ $('#assetGrid').addEventListener('change',async e=>{
 });
 $('#assetGrid').addEventListener('click',e=>{const b=e.target.closest('[data-asset-reset]');if(!b)return;delete siteAssets[b.dataset.assetReset];saveSiteAssets();renderAssetGrid();$('#assetStatus').textContent='Вернулось исходное изображение. Скачайте site-assets.js, чтобы обновить сайт.';});
 $('#exportAssets').onclick=()=>{const blob=new Blob(['window.RENT_SITE_ASSETS = '+JSON.stringify(siteAssets,null,2)+';\n'],{type:'text/javascript;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='site-assets.js';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-$('#importAssets').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const r=new FileReader();r.onload=()=>{try{const raw=String(r.result).trim().replace(/^window\.RENT_SITE_ASSETS\s*=\s*/, '').replace(/;\s*$/,'');const parsed=JSON.parse(raw);if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw new Error();siteAssets=parsed;if(saveSiteAssets()){renderAssetGrid();$('#adLinkInput').value=siteAssets.ad_link||'https://t.me/Resell_Tashkent';$('#assetStatus').textContent='Файл изображений и настройки рекламного блока импортированы.';}}catch(_){alert('Не удалось прочитать файл site-assets.js или JSON.');}};r.readAsText(file);};
+$('#importAssets').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const r=new FileReader();r.onload=()=>{try{const raw=String(r.result).trim().replace(/^window\.RENT_SITE_ASSETS\s*=\s*/, '').replace(/;\s*$/,'');const parsed=JSON.parse(raw);if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw new Error();siteAssets=parsed;if(saveSiteAssets()){renderAssetGrid();$('#adLinkInput').value=siteAssets.ad_link||'https://t.me/Arenda_UZB_bot?start=ad';botList();$('#assetStatus').textContent='Файл изображений и настройки рекламного блока импортированы.';}}catch(_){alert('Не удалось прочитать файл site-assets.js или JSON.');}};r.readAsText(file);};
 $('#ef').addEventListener('change',async e=>{
   if(e.target.id!=='photoFiles')return;
   const files=[...e.target.files||[]];e.target.value='';if(!files.length)return;
@@ -251,12 +160,14 @@ $('#ef').onsubmit=e=>{
   e.preventDefault();if(uploading)return;
   const d=Object.fromEntries(new FormData(e.target)),id=+e.target.dataset.id;
   const ln=s=>String(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  d.tg=String(d.tg||'').trim();
+  if(d.tg){const u=checkUrl(d.tg);if(!u)return;d.tg=u;}
   const old=A.find(x=>x.id===id)||{};
   const o={...old,...d,id:id||Math.max(0,...A.map(x=>x.id))+1,area:+d.area||0,rooms:+d.rooms||0,price:+d.price||0,features:ln(d.features),photos:[...photoDraft],unit:d.term==='Посуточно'?'сутки':d.term==='На месяц'?'мес':''};
   const i=A.findIndex(x=>x.id===o.id);const prev=A;
   i<0?A.push(o):A[i]=o;
   if(!save()){A=prev;return;}
-  city=o.city;$('#fc').value=city;list();$('#dg').close();
+  city=o.city;$('#fc').value=city;list();botList();$('#dg').close();
 };
 $('#tb').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -265,14 +176,63 @@ $('#tb').onclick=e=>{
 };
 $('#tb').onchange=e=>{const s=e.target.dataset.s;if(s){const o=A.find(x=>x.id===+s),prev=o.status;o.status=e.target.value;if(!save())o.status=prev;}};
 $('#add').onclick=()=>edit();
-$('#fc').innerHTML=opts(CITIES,city);$('#fc').onchange=e=>{city=e.target.value;list()};
+$('#fc').innerHTML=opts(CITIES,city);$('#fc').onchange=e=>{city=e.target.value;list();botList()};
 $('#ex').onclick=()=>{const blob=new Blob(['window.LISTINGS='+JSON.stringify(A,null,1)+';'],{type:'text/javascript;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='listings.js';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('#im').onchange=e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
   const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(String(r.result).replace(/^[^[]*/,'').replace(/;\s*$/,''));if(!Array.isArray(d))throw 0;const prev=A;A=normalize(d);if(!save())A=prev;list()}catch(_){alert('Не удалось прочитать файл. Используйте корректный listings.js или JSON.')}};r.readAsText(file);
 };
 $('#rs').onclick=()=>{if(confirm('Вернуть данные из data/listings.js?')){localStorage.removeItem(K);location.reload()}};
-const start=()=>{$('#lg').hidden=true;$('#ap').hidden=false;list()};
+/* ===== Кнопка «Написать в Telegram» для объявлений из бота ===== */
+function checkUrl(value){
+  let parsed;try{parsed=new URL(value)}catch(_){alert('Введите корректную ссылку, например https://t.me/username');return null;}
+  if(!['http:','https:'].includes(parsed.protocol)){alert('Разрешены только ссылки http:// и https://');return null;}
+  return parsed.href;
+}
+const API_BASE=String(window.RENT_API_BASE||'').replace(/\/+$/,'');
+let BOT=[],botLoaded=false,botLoading=false;
+const tgOv=()=>siteAssets.tg_overrides&&typeof siteAssets.tg_overrides==='object'?siteAssets.tg_overrides:{};
+const hasOv=id=>Object.prototype.hasOwnProperty.call(tgOv(),'bot:'+id);
+function botList(){
+  const tb=$('#botTb');
+  if(!API_BASE||window.RENT_API_ENABLED!==true){tb.innerHTML='<tr><td colspan="5">API бота не настроено (js/config.js).</td></tr>';return;}
+  if(!botLoaded){tb.innerHTML=`<tr><td colspan="5">${botLoading?'Загрузка объявлений из бота… (сервер Render может просыпаться до минуты)':'Список не загружен — нажмите «Обновить список».'}</td></tr>`;return;}
+  const rows=BOT.filter(o=>o.city===city);
+  tb.innerHTML=rows.map(o=>{const ov=hasOv(o.id),val=ov?tgOv()['bot:'+o.id]:o.tg,cur=ov&&!val?'<span class="tg-off">Кнопка удалена</span>':val?`<a class="tg-cur" href="${esc(val)}" target="_blank" rel="noopener">${esc(val)}</a>${ov?' <span class="tg-off">(изменено)</span>':''}`:'<span class="tg-off">Кнопки нет</span>';
+    return `<tr>
+    <td>${o.photos?.[0]?`<img src="${esc(o.photos[0])}" alt="" loading="lazy">`:''}</td>
+    <td>${esc(o.title)}<br><small class="tg-cur">${esc(o.district)} · №${esc(o.id)}</small></td>
+    <td>${cur}</td>
+    <td><input type="url" data-bot-in="${esc(o.id)}" value="${esc(val||'')}" placeholder="https://t.me/username" inputmode="url"></td>
+    <td class="acts"><button class="b" type="button" data-bot-save="${esc(o.id)}">Сохранить</button><br><button class="b r" type="button" data-bot-del="${esc(o.id)}">Удалить кнопку</button>${ov?`<br><button class="b g" type="button" data-bot-reset="${esc(o.id)}">Как в боте</button>`:''}</td>
+  </tr>`}).join('')||'<tr><td colspan="5">В этом городе нет объявлений из бота.</td></tr>';
+}
+async function loadBot(){
+  if(!API_BASE||window.RENT_API_ENABLED!==true||botLoading){botList();return;}
+  botLoading=true;botList();$('#botStatus').textContent='';
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),70000);
+  try{const r=await fetch(API_BASE+'/api/listings',{cache:'no-store',signal:ctrl.signal});if(!r.ok)throw new Error('HTTP '+r.status);
+    const p=await r.json();BOT=(Array.isArray(p)?p:Array.isArray(p.items)?p.items:[]);botLoaded=true;}
+  catch(_){$('#botStatus').textContent='Не удалось загрузить объявления из бота. Попробуйте «Обновить список» позже.';}
+  finally{clearTimeout(timer);botLoading=false;botList();}
+}
+function setOv(id,value,msg){
+  const prev=siteAssets.tg_overrides;const next={...tgOv()};
+  if(value===undefined)delete next['bot:'+id];else next['bot:'+id]=value;
+  if(Object.keys(next).length)siteAssets.tg_overrides=next;else delete siteAssets.tg_overrides;
+  if(!saveSiteAssets()){if(prev===undefined)delete siteAssets.tg_overrides;else siteAssets.tg_overrides=prev;return;}
+  botList();$('#botStatus').textContent=msg+' Скачайте site-assets.js, чтобы обновить сайт для всех.';
+}
+$('#botTb').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.botSave){const id=b.dataset.botSave,v=String(document.querySelector(`[data-bot-in="${CSS.escape(id)}"]`)?.value||'').trim();
+    if(!v){if(confirm('Поле пустое. Удалить кнопку «Написать в Telegram» в этом объявлении?'))setOv(id,'','Кнопка удалена.');return;}
+    const u=checkUrl(v);if(u)setOv(id,u,'Ссылка сохранена.');}
+  if(b.dataset.botDel&&confirm('Удалить кнопку «Написать в Telegram» в этом объявлении?'))setOv(b.dataset.botDel,'','Кнопка удалена.');
+  if(b.dataset.botReset)setOv(b.dataset.botReset,undefined,'Возвращена ссылка из бота.');
+});
+$('#botReload').onclick=loadBot;
+const start=()=>{$('#lg').hidden=true;$('#ap').hidden=false;list();loadBot()};
 const pwHash=async pw=>{const hex=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
   const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:hex(PW_SALT),iterations:PW_ITER},key,256);return[...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,'0')).join('')};
 let pwFails=0;
@@ -281,6 +241,3 @@ $('#lf').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;if(btn)btn.
     else{pwFails++;await new Promise(r=>setTimeout(r,Math.min(30000,1000*2**pwFails)));alert('Неверный пароль')}}
   finally{if(btn)btn.disabled=false}};
 if(sessionStorage.getItem('ok')===PW_HASH)start();
-</script>
-</body>
-</html>

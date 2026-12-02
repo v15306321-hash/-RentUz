@@ -18,6 +18,7 @@ from aiogram.webhook.aiohttp_server import SimpleRequestHandler
 from aiohttp import web
 
 from database import db
+from security import install_http_security
 
 log = logging.getLogger(__name__)
 
@@ -84,7 +85,8 @@ def _cors(response: web.StreamResponse) -> web.StreamResponse:
 
 
 def build_app(bot: Bot, dp: Dispatcher, *, public_url: str, webhook_secret: str | None) -> web.Application:
-    app = web.Application()
+    app = web.Application(client_max_size=1024 * 1024)  # 1 МБ: Telegram присылает обновления намного меньше
+    install_http_security(app)
 
     def base_url(request: web.Request) -> str:
         return public_url or f"{request.scheme}://{request.host}"

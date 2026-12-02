@@ -11,6 +11,7 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
+from security import MAX_RECEIPT_BYTES, admin_denied
 from config import CRYPTO_PAY_ENABLED, OWNER_CHAT_ID, PAYMENT_CARDS, PAYMENT_RECIPIENT
 from database.db import (
     activate_ad,
@@ -181,7 +182,9 @@ async def advertising_receipt(message: Message, state: FSMContext):
     if message.photo:
         file_id, is_photo = message.photo[-1].file_id, True
     else:
-        if (message.document.mime_type or "").lower() != "application/pdf":
+        if (message.document.mime_type or "").lower() != "application/pdf" \
+                or not (message.document.file_name or "").lower().endswith(".pdf") \
+                or (message.document.file_size or 0) > MAX_RECEIPT_BYTES:
             await message.answer(tr(language, "receipt_pdf_only"))
             return
         file_id, is_photo = message.document.file_id, False
@@ -236,7 +239,10 @@ async def _send_for_moderation(bot, ad: dict) -> None:
 
 
 def _is_owner(callback: CallbackQuery) -> bool:
-    return callback.from_user.id == OWNER_CHAT_ID
+    if callback.from_user.id == OWNER_CHAT_ID:
+        return True
+    admin_denied(callback.from_user.id, getattr(callback, "data", None) or "")
+    return False
 
 
 def _cb_id(callback: CallbackQuery) -> int | None:
