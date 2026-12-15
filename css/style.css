@@ -373,3 +373,6 @@ html[data-localized]{--ph:url(/assets/img/7a7fc5e5.jpg);--phm:url(/assets/img/64
   .district-links{flex-wrap:nowrap;overflow:auto;padding:4px 2px;margin-top:12px}
   .district-links a{flex:none}
 }
+
+/* Keep room for the favourite button on narrow cards. */
+.lc .bd.st-saved{max-width:calc(100% - 54px);padding:4px 7px;font-size:11px;line-height:1.25}

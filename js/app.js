@@ -96,7 +96,7 @@ const CT={'Алмалык':{p:'в Алмалыке',f:1,d:['Радуга','Ой�
 /* ↓ Контакты владельца по умолчанию; для отдельного объекта можно добавить 13-й элемент {n:'Имя',ph:'+998…',tg:'https://t.me/…'} */
 const OWN={n:'Владелец объекта',ph:''};
 /* ===== v2: данные, поиск, избранное, статусы, галерея ===== */
-const ST={free:t('st_free'),rented:t('st_rented')},stl=o=>isSaved(o)?t('feed_old'):(ST[o.status]||ST.free);
+const ST={free:t('st_free'),rented:t('st_rented')},stl=o=>isSaved(o)?t('feed_asof',{date:shortSnapshotDate()}):(ST[o.status]||ST.free);
 /* Объявления: data/listings.js + Telegram-бот (API). Черновики из админки видны только в браузере администратора. */
 const LS='arenda_listings_v1';let A=null;try{A=JSON.parse(localStorage.getItem(LS))}catch(_){}
 if(!Array.isArray(A))A=window.LISTINGS||[];
@@ -120,14 +120,21 @@ let city='Алмалык',cur='all',dl='',sy=null,F=F0();
 // Ошибка или ожидание ответа не означают, что в городе нет объектов.
 let feedState=API_ENABLED?'loading':'ready',savedAt=0,slow=false;
 const isSaved=o=>o.source==='telegram_bot' && savedAt>0;
+function shortSnapshotDate(){
+  const timeZone='Asia/Tashkent',date=new Date(savedAt);
+  const year=new Intl.DateTimeFormat('en',{year:'numeric',timeZone});
+  return date.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',
+    year:year.format(date)===year.format(new Date())?undefined:'numeric',timeZone});
+}
 function feedNotice(saved,partial=false){
   if(feedState==='ready')return '';
   const busy=feedState==='loading';
   const date=saved?new Date(savedAt).toLocaleString('ru-RU',{
     timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'
   }):'';
+  if(saved&&busy)return `<div role="status">${t('feed_contacts',{date})}</div>`;
   const message=saved?t('feed_saved',{date}):partial?t('feed_partial'):busy?'':t('feed_help');
-  return `<div role="status"><strong>${t(busy?(slow?'loading_listings':'feed_wait'):'feed_error')}</strong>${message?`<p>${message}</p>`:''}</div>
+  return `<div role="status"><strong>${t(busy?(slow?'loading_listings':'feed_wait'):saved?'feed_refresh_error':'feed_error')}</strong>${message?`<p>${message}</p>`:''}</div>
     ${busy?'':`<button type="button" class="btn" data-retry>${t('feed_retry')}</button>`}`;
 }
 const dirPhotos=new IntersectionObserver(entries=>{
@@ -145,7 +152,7 @@ function drawDirs(){
   }
   for(const el of $$('#dirs .dc')){
     const n=A.filter(x=>x.cat===el.dataset.go&&x.city===city).length;
-    el.querySelector('span').textContent=feedState==='ready'?t('view_objects',{n}):t('feed_browse');
+    el.querySelector('span').textContent=feedState==='ready'||n?t('view_objects',{n}):t('feed_browse');
   }
 }
 const DL=['Посуточно','На месяц','Приобрести'],DLK={'Посуточно':'tab_daily','На месяц':'tab_month','Приобрести':'tab_sale'},DM={'Посуточно':'Посуточно','На месяц':'На месяц','Приобрести':'Продажа'};
@@ -220,7 +227,7 @@ function card(o){
     <h3><a href="#obj-${o.id}">${title}</a></h3><div class="dd">${districtLabel(o.district)||cityName(o.city)}</div>
     <div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div>
     <div class="sp"><span>${o.area} ${t('m2')}</span><span>${o.rooms?t('rooms_n',{n:o.rooms}):floorOf(o)}</span></div>
-    ${status==='rented'||!o.phone?'':`<a class="cl2" href="${tel(o.phone)}">${t('call')}</a>`}</div></article>`;
+    ${isSaved(o)?`<a class="cl2" href="#obj-${o.id}">${t('feed_open')}</a>`:status==='rented'||!o.phone?'':`<a class="cl2" href="${tel(o.phone)}">${t('call')}</a>`}</div></article>`;
 }
 function rangeValid(){
   const form=$('#flt'),errors=[];
@@ -264,15 +271,17 @@ function draw(){
   $('#fn').textContent=FAV.length;
   const hasCity=A.some(o=>o.city===city);
   const ready=feedState==='ready',notice=$('#feedNotice');
-  notice.hidden=ready;
-  if(!ready){
+  const visible=ready||hasCity;
+  notice.hidden=ready||(hasCity&&feedState==='loading');
+  if(!notice.hidden){
     const html=feedNotice(A.some(o=>o.city===city&&isSaved(o)),hasCity);
     if(notice.innerHTML!==html)notice.innerHTML=html;
   }else notice.replaceChildren();
-  $('#catalog .hdg p').hidden=!ready||!hasCity;
+  $('#catalog .hdg p').hidden=!hasCity;
   $('#catalog [data-i18n=cat_note]').hidden=!ready||!hasCity;
-  $('#fc').textContent=ready&&valid?t('found',{n:r.length}):'';
-  $('#gal').setAttribute('aria-busy',String(feedState==='loading'));
+  $('#fc').textContent=visible&&valid?t('found',{n:r.length}):'';
+  $('#gal').setAttribute('aria-busy',String(feedState==='loading'&&!hasCity));
+  $('#gal').dataset.feed=feedState;
   updFltCount();
   let html=r.map(card).join('');
   if(valid&&!r.length&&hasCity)html=`<div class="empty"><p>${t('no_match')}</p><button type="button" data-clear class="btn">${t('feed_reset')}</button></div>`;
@@ -312,8 +321,8 @@ function updFltCount(){const b=$('#fltN');if(!b)return;const n=['q','dist','pmin
   const day=+v.slice(8,10),mon=m[+v.slice(5,7)-1];el.textContent=t('st3_promo',{date:window.LANG==='uz'?`${day}-${mon}`:`${day} ${mon}`});el.hidden=false})();
 /* галерея */
 const lb=document.createElement('dialog');lb.id='lb';lb.innerHTML=`<button class="x" aria-label="${t('close')}">×</button><button class="pv" aria-label="${t('prev_photo')}">‹</button><img alt=""><button class="nx" aria-label="${t('next_photo')}">›</button><p></p>`;document.body.append(lb);
-let gp=[],gi=0,tx=0;const show=()=>{lb.querySelector('img').src=gp[gi];lb.querySelector('p').textContent=`${gi+1} / ${gp.length}`},step=n=>{gi=(gi+n+gp.length)%gp.length;show()};
-function openGal(id,i){const o=A.find(x=>x.id===id);if(!o?.photos.length)return;gp=o.photos;gi=i||0;show();lb.showModal()}
+let gp=[],gi=0,tx=0,galleryId=null;const show=()=>{lb.querySelector('img').src=gp[gi];lb.querySelector('p').textContent=`${gi+1} / ${gp.length}`},step=n=>{gi=(gi+n+gp.length)%gp.length;show()};
+function openGal(id,i){const o=A.find(x=>x.id===id);if(!o?.photos.length)return;galleryId=id;gp=o.photos;gi=i||0;show();lb.showModal()}
 lb.onclick=e=>{const b=e.target.closest('button');if(b&&b.classList.contains('x')||e.target===lb)lb.close();else if(b)step(b.classList.contains('nx')?1:-1)};
 lb.ontouchstart=e=>{tx=e.touches[0].clientX};lb.ontouchend=e=>{const d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>40)step(d<0?1:-1)};
 addEventListener('keydown',e=>{if(lb.open&&(e.key==='ArrowRight'||e.key==='ArrowLeft'))step(e.key==='ArrowRight'?1:-1)});
@@ -345,14 +354,14 @@ const unesc=v=>{const d=document.createElement('textarea');d.innerHTML=String(v?
 const tgUrl=o=>{const ov=SITE_ASSETS.tg_overrides||{},key=(o.source==='telegram_bot'?'bot:':'')+o.id;const v=Object.prototype.hasOwnProperty.call(ov,key)?ov[key]:o.tg;
   try{const u=new URL(String(v||'').trim());return['http:','https:'].includes(u.protocol)?u:null}catch(_){return null}};
 const tgHref=(o,msg)=>{const u=tgUrl(o);if(!u)return'';if(/^(t\.me|telegram\.me)$/i.test(u.hostname)&&!u.searchParams.has('text'))u.searchParams.set('text',decodeURIComponent(msg));return u.href};
-const pageHTML=o=>{const ph=o.photos,t_=tel(o.phone),done=o.status==='rented',place=[cityName(o.city),districtLabel(o.district)].filter(Boolean).join(', '),msg=encodeURIComponent(unesc(t('tg_msg',{site:location.hostname,t:titleOf(o),place})));const T=titleOf(o);
+const pageHTML=o=>{const ph=o.photos,t_=isSaved(o)?'':tel(o.phone),done=o.status==='rented',place=[cityName(o.city),districtLabel(o.district)].filter(Boolean).join(', '),msg=encodeURIComponent(unesc(t('tg_msg',{site:location.hostname,t:titleOf(o),place})));const T=titleOf(o);
 return`<a class="bk" href="#catalog">${t('back_catalog')}</a>${isSaved(o)?`<div class="feed-notice">${feedNotice(true)}</div>`:''}<div class="ob"><div class="photos">${ph.length?`<div class="c3${ph.length>1?'':' one'}" tabindex="0" role="region" aria-roledescription="${t('carousel')}" aria-label="${t('photos_of',{t:T})}" data-c3="${o.id}"><div class="c3-stage">${ph.map((s,j)=>`<figure class="c3-it" data-i="${j}"><img src="${s}" alt="${t('photo_n',{t:T,n:j+1})}" draggable="false" ${j>2&&j<ph.length-2?'loading="lazy"':''}></figure>`).join('')}</div>${ph.length>1?`<button type="button" class="c3-nav c3-prev" aria-label="${t('prev_photo')}">‹</button><button type="button" class="c3-nav c3-next" aria-label="${t('next_photo')}">›</button>`:''}<span class="cn2 c3-count">1 / ${ph.length}</span></div>${ph.length>1?`<input type="range" class="c3-bar" min="0" max="${ph.length-1}" step="1" value="0" aria-label="${t('scroll_photos')}">`:''}
 `:`<div class="no-photo">${t('no_photo')}</div>`}</div>
-<div class="tx"><h3>${t('desc')}</h3><p>${o.desc}</p>${o.features&&o.features.length?`<h3>${t('features')}</h3><ul class="pl">${o.features.map(y=>`<li>${y}</li>`).join('')}</ul>`:''}<p class="location-note">${t('area_hint')}
+<div class="tx">${o.desc?`<h3>${t('desc')}</h3><p>${o.desc}</p>`:''}${o.features&&o.features.length?`<h3>${t('features')}</h3><ul class="pl">${o.features.map(y=>`<li>${y}</li>`).join('')}</ul>`:''}<p class="location-note">${t('area_hint')}
   <a href="https://yandex.uz/maps/?text=${encodeURIComponent(unesc(place))}" target="_blank" rel="noopener noreferrer">${t('area_map')} <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14 14 4M5 4h9v9"/></svg></a></p>
 </div>
 <aside class="sd"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em><em class="st-${isSaved(o)?'saved':o.status||'free'}">${stl(o)}</em></div><h2>${T}</h2><div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div><div class="sg"><div><b>${t('city')}</b>${cityName(o.city)}</div><div><b>${t('district')}</b>${districtLabel(o.district)||'—'}</div><div><b>${t('area')}</b>${o.area} ${t('m2')}</div><div><b>${t('floor')}</b>${floorOf(o)}</div>${o.rooms?`<div><b>${t('rooms')}</b>${o.rooms}</div>`:''}</div>
-${done?`<p class="note">${t('already',{s:ST.rented.toLowerCase()})}</p>`:`<div class="own"><small>${t('owner_contacts')}</small><b>${o.owner||t('owner_default')}</b>${t_?`<a href="${t_}">${o.phone}</a>`:''}</div>${t_?`<a class="btn" href="${t_}">${t('call_owner')}</a>`:''}`}${tgHref(o,msg)&&!done?`<a class="btn w" href="${escHTML(tgHref(o,msg))}" target="_blank" rel="noopener">${t('write_tg')}</a>`:''}<button type="button" class="btn w${FAV.includes(o.id)?' on':''}" data-f="${o.id}" aria-pressed="${FAV.includes(o.id)}">${t('fav')}</button>
+${isSaved(o)?'':done?`<p class="note">${t('already',{s:ST.rented.toLowerCase()})}</p>`:`<div class="own"><small>${t('owner_contacts')}</small><b>${o.owner||t('owner_default')}</b>${t_?`<a href="${t_}">${o.phone}</a>`:''}</div>${t_?`<a class="btn" href="${t_}">${t('call_owner')}</a>`:''}`}${!isSaved(o)&&tgHref(o,msg)&&!done?`<a class="btn w" href="${escHTML(tgHref(o,msg))}" target="_blank" rel="noopener">${t('write_tg')}</a>`:''}<button type="button" class="btn w${FAV.includes(o.id)?' on':''}" data-f="${o.id}" aria-pressed="${FAV.includes(o.id)}">${t('fav')}</button>
   ${done?'':`<p class="safe-short">${t('safe_short')}</p>`}</aside></div>${done||!t_?'':`<a class="fcall" href="${t_}">${t('call_owner')}</a>`}`};
 const MD=document.querySelector('meta[name=description]'),D0=MD.content;const OG=document.querySelector('meta[property="og:image"]');if(OG)OG.content=new URL(siteAsset('social_preview'),document.baseURI).href;
 function ld(o){let s=$('#ldo');if(!s){s=document.createElement('script');s.id='ldo';s.type='application/ld+json';document.head.append(s)}s.textContent=o?JSON.stringify({'@context':'https://schema.org','@type':'Product',name:o.title,description:o.desc,image:o.photos[0],offers:{'@type':'Offer',priceCurrency:'UZS',price:o.price,availability:o.status==='free'?'https://schema.org/InStock':'https://schema.org/SoldOut'}}):''}
@@ -394,13 +403,19 @@ function initC3(root,id){
   stage.addEventListener('dragstart',e=>e.preventDefault());
   paint();
 }
-function route(){const m=/^#obj-(\d+)$/.exec(location.hash),o=m&&A.find(x=>x.id===+m[1]),b=document.body;
+function route(refresh=false){const m=/^#obj-(\d+)$/.exec(location.hash),o=m&&A.find(x=>x.id===+m[1]),b=document.body;
 if(m&&!o){
   const notice=feedState==='ready'?`<p role="status">${t('feed_missing')}</p>`:feedNotice(false);
   $('#obj').innerHTML=`<a class="bk" href="#catalog">${t('back_catalog')}</a><div class="feed-notice">${notice}</div>`;
   b.classList.add('pg');document.title=T0;MD.content=D0;ld();scrollTo({top:0,behavior:'instant'});return;
 }
-if(o){$('#obj').innerHTML=pageHTML(o);$('#obj .bk').onclick=e=>{if(sy!=null){e.preventDefault();history.back()}};initC3($('#obj .c3'),o.id);bind($('#obj'));b.classList.add('pg');scrollTo({top:0,behavior:'instant'});document.title=unesc(`${titleOf(o)}, ${districtLabel(o.district)}, ${cityName(o.city)} — ${fmt(o.price)} ${t('sum')}`);MD.content=o.desc;ld(isSaved(o)?null:o)}
+if(o){
+  const keepPosition=refresh===true&&!!$('#obj .sd');
+  const prevSlide=keepPosition?$('#obj .c3-it.on')?.dataset.i:null;
+  $('#obj').innerHTML=pageHTML(o);$('#obj .bk').onclick=e=>{if(sy!=null){e.preventDefault();history.back()}};initC3($('#obj .c3'),o.id);
+  const slider=$('#obj .c3-bar');
+  if(slider&&prevSlide){slider.value=prevSlide;slider.dispatchEvent(new Event('input'))}
+  bind($('#obj'));b.classList.add('pg');if(!keepPosition)scrollTo({top:0,behavior:'instant'});document.title=unesc(`${titleOf(o)}, ${districtLabel(o.district)}, ${cityName(o.city)} — ${fmt(o.price)} ${t('sum')}`);MD.content=o.desc;ld(isSaved(o)?null:o)}
 else if(b.classList.contains('pg')){b.classList.remove('pg');document.title=T0;MD.content=D0;ld();sy!=null?scrollTo({top:sy,behavior:'instant'}):$('#catalog').scrollIntoView()}}
 function setCity(c){city=c;try{localStorage.setItem('city',c)}catch(_){}
 const configured=HERO[c]||[];const h=configured.some(Boolean)?configured:null;
@@ -481,21 +496,34 @@ const fromBot=o=>({...o,id:+o.id,source:'telegram_bot',cat:CAT.some(c=>c.k===o.c
   number:escHTML(o.number),floor_num:Number.isFinite(+o.floor_num)&&o.floor_num!==null&&o.floor_num!==''?+o.floor_num:null,published:escHTML(o.published),title:escHTML(o.title),city:escHTML(o.city),district:escHTML(o.district),desc:escHTML(o.desc),
   owner:escHTML(o.owner),phone:escHTML(o.phone),floor:escHTML(o.floor),term:escHTML(o.term),unit:escHTML(o.unit),features:(o.features||[]).map(escHTML),
   photos:(o.photos||[]).map(httpsUrl).filter(Boolean),tg:httpsUrl(o.tg),status:o.status==='rented'?'rented':'free',area:+o.area||0,rooms:+o.rooms||0,price:+o.price||0});
-/* Бесплатный Render «засыпает»: первый ответ может идти до минуты — ждём до 70 секунд. */
+/* Фоновый запрос продолжается, пока пользователь просматривает карточки. */
 async function apiGet(path){
-  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),70000);
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),savedAt?120000:70000);
   try{const r=await fetch(`${API_BASE}${path}`,{cache:'no-store',signal:ctrl.signal});if(!r.ok)throw new Error(`API HTTP ${r.status}`);return await r.json()}
   finally{clearTimeout(timer)}
 }
 // Сохраняем только корректные ответы. Даже недавняя копия не подтверждает доступность объекта.
 const BOT_CACHE='rent_bot_listings_v1',MAX_AGE=24*60*60*1000;
 let fetching=false,expiryTimer;
+// A static cover can be reused only for the exact same public photo.
+const preview=window.RENT_PREVIEW;
+const previewCovers=new Map();
+for(const row of preview?.items||[]){
+  if(row.photos?.[0]&&/^\/assets\/catalog\/\d+\.(jpg|png)$/.test(row.cover)){
+    previewCovers.set(row.photos[0],new URL(row.cover,location.origin).href);
+  }
+}
 function parseListings(payload){
   const items=Array.isArray(payload)?payload:payload?.items;
   if(!Array.isArray(items)||items.some(o=>!o||!Number.isSafeInteger(+o.id)||+o.id<=0||
     typeof o.city!=='string'||!o.city.trim()||(o.photos!=null&&!Array.isArray(o.photos))||
     (o.features!=null&&!Array.isArray(o.features))))throw new Error('Invalid listings response');
-  return items.map(fromBot);
+  return items.map(raw=>{
+    const row=fromBot(raw);
+    const cover=previewCovers.get(row.photos[0]);
+    if(cover)row.photos[0]=cover;
+    return row;
+  });
 }
 function replaceBotItems(items){
   A=[...items,...A.filter(o=>o.source!=='telegram_bot'&&o.source!=='bot')];
@@ -505,31 +533,52 @@ function refreshCatalog(){
   fillDist();
   const select=$('#flt [name=dist]');
   if(district&&Array.from(select.options).some(o=>o.value===district))F.dist=select.value=district;
-  drawDirs();draw();route();
+  if(lb.open&&galleryId!==null){
+    const current=A.find(o=>o.id===galleryId);
+    if(!current?.photos.length){lb.close();gp=[]}
+    else{gp=current.photos;gi=Math.min(gi,gp.length-1);show()}
+  }
+  drawDirs();draw();route(true);
 }
 function discardCache(){
   try{localStorage.removeItem(BOT_CACHE)}catch(_){}
 }
+// Persist only the public card fields. Even an empty live response supersedes
+// an older build: never reintroduce a withdrawn listing from that build.
+function cardFields({id,city,district,cat,kind,term,deal,area,rooms,floor_num,price,unit,status,photos}){
+  return {id,city,district,cat,kind,term,deal,area,rooms,floor_num,price,unit,status,photos};
+}
 function readCache(){
   replaceBotItems([]);
+  let cache;
+  try{cache=JSON.parse(localStorage.getItem(BOT_CACHE))}catch(_){discardCache()}
+  const now=Date.now();
+  if(cache&&(!Number.isFinite(cache.t)||cache.t>now||!Array.isArray(cache.items))){
+    discardCache();cache=null;
+  }
+  // When there is no newer local result, use the dated preview during startup.
+  // A build snapshot older than a day is for the initial preview only.
+  const fromBuild=preview?.items?.length&&Number.isFinite(preview.t)&&(!cache||preview.t>cache.t);
+  const source=fromBuild?preview:cache;
+  if(!source)return;
+  const age=Math.max(0,now-source.t);
+  if(!preview?.items?.length&&age>=MAX_AGE)return discardCache();
   try{
-    const cached=JSON.parse(localStorage.getItem(BOT_CACHE)||'null');
-    if(!cached)return;
-    const age=Date.now()-cached.t;
-    if(!Number.isFinite(cached.t)||age<0||age>=MAX_AGE)return discardCache();
-    const items=parseListings(cached.items);
+    const items=parseListings(source.items.map(cardFields));
     if(!items.length)return;
     replaceBotItems(items);
-    savedAt=cached.t;
-    expiryTimer=setTimeout(()=>{
+    savedAt=source.t;
+    if(age<MAX_AGE)expiryTimer=setTimeout(()=>{
+      if(feedState==='loading')return;
       savedAt=0;replaceBotItems([]);refreshCatalog();
     },MAX_AGE-age);
-  }catch(_){discardCache()}
+  }catch(_){if(!fromBuild)discardCache()}
 }
 async function loadBotListings(){
   if(!API_ENABLED||fetching)return;
   fetching=true;
   const delayed=setTimeout(()=>{
+    if(A.some(o=>o.city===city))return;
     slow=true;
     draw();
     if(!$('#obj .sd')&&document.body.classList.contains('pg'))route();
@@ -538,16 +587,26 @@ async function loadBotListings(){
     feedState='loading';drawDirs();draw();route();
   }
   try{
-    const payload=await apiGet('/api/listings');
+    let payload;
+    try{payload=await apiGet('/api/listings')}
+    catch(error){
+      if(!savedAt||!navigator.onLine||error.name==='AbortError')throw error;
+      // A waking server may send a temporary error before it is ready.
+      await new Promise(resolve=>setTimeout(resolve,1800));
+      payload=await apiGet('/api/listings');
+    }
     const items=parseListings(payload);
     clearTimeout(expiryTimer);
     savedAt=0;
     replaceBotItems(items);
     feedState='ready';
-    try{localStorage.setItem(BOT_CACHE,JSON.stringify({t:Date.now(),items:Array.isArray(payload)?payload:payload.items}))}
+    try{localStorage.setItem(BOT_CACHE,JSON.stringify({t:Date.now(),items:(Array.isArray(payload)?payload:payload.items).map(cardFields)}))}
     catch(_){discardCache()}
   }catch(error){
     feedState='error';
+    if(savedAt&&Date.now()-savedAt>=MAX_AGE){
+      savedAt=0;replaceBotItems([]);
+    }
     console.warn('Could not refresh listings',error);
   }finally{clearTimeout(delayed);slow=false;fetching=false}
   refreshCatalog();
@@ -657,3 +716,6 @@ function restoreSearch(){
 restoreSearch();
 route();
 loadBotListings();loadBotAds();
+// The first set of cards never waits for an external font stylesheet.
+const siteFonts=$('#siteFonts');
+if(siteFonts)siteFonts.media='all';

@@ -86,19 +86,7 @@ function graph(r,lang,info){
   return `<script type="application/ld+json">${JSON.stringify({'@context':'https://schema.org','@graph':data}).replaceAll('<','\\u003c')}</script>`;
 }
 
-async function readStats(){
-  if(process.env.GEO_OFFLINE==='1')return [];
-  try{
-    const resp=await fetch('https://rentuz.onrender.com/api/listings',{signal:AbortSignal.timeout(12000)});
-    if(!resp.ok)throw new Error('API '+resp.status);
-    const feed=await resp.json();
-    return feed.filter(x=>x?.kind==='apartment'&&x.status==='free'&&x.deal==='rent'&&x.unit==='мес'
-      &&Number.isSafeInteger(x.price)&&x.price>0).map(({city,price})=>({city,price}));
-  }catch{
-    console.warn('No price sample available. Generating local guides without prices.');
-    return [];
-  }
-}
+const {buildPreview}=require('./catalog-preview.cjs');
 function sample(prices,lang){
   if(prices.length<3)return '';
   const uz=lang==='uz';
@@ -175,7 +163,7 @@ function render(template,r,lang,stats){
 }
 async function main(){
   const template=fs.readFileSync(path.join(root,'index.html'),'utf8');
-  const stats=await readStats();
+  const stats=await buildPreview();
   const urls=[];
   for(const r of routes)for(const lang of langs){
     render(template,r,lang,stats);

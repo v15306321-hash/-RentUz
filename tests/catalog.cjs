@@ -51,10 +51,10 @@ async function session(browser,width=390,height=844,reduced=true){
 }
 const go=async (p,url='#catalog')=>{
   await p.goto(root+url,{waitUntil:'domcontentloaded'});
-  await p.waitForSelector('#gal[aria-busy=false]',{state:'attached'});
+  await p.waitForSelector('#gal[data-feed=ready],#gal[data-feed=error]',{state:'attached'});
   await p.evaluate(()=>document.fonts.ready);
 };
-const reload=async p=>{await p.reload({waitUntil:'domcontentloaded'});await p.waitForSelector('#gal[aria-busy=false]',{state:'attached'})};
+const reload=async p=>{await p.reload({waitUntil:'domcontentloaded'});await p.waitForSelector('#gal[data-feed=ready],#gal[data-feed=error]',{state:'attached'})};
 async function snap(p,name){
   if(!captures)return;
   await p.waitForTimeout(230);
