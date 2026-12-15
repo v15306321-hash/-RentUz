@@ -57,6 +57,32 @@ async function scenario(browser,mode){
     assert.equal(await page.locator('#gal [href^="tel:"]').count(),0);
     assert.equal(await page.locator('#gal .pc').first().evaluate(n=>n.innerText.replace(/\D/g,'')),'4000000');
     await page.waitForFunction(()=>document.querySelector('.lc img')?.naturalWidth>0);
+    if(mode==='cities'){
+      await page.locator('.district-links a').first().click();
+      await page.waitForURL(/district=/);
+      await page.waitForSelector('.lc');
+      assert.equal(await page.inputValue('[name=dist]'),'Ойдин');
+      for(const [lang,other,back,city] of [
+        ['uz','/uz/toshkent/kvartiralar/','/uz/olmaliq/kvartiralar/','Toshkent'],
+        ['ru','/tashkent/kvartiry/','/almalyk/kvartiry/','Ташкент']]){
+        await page.click('button[data-lang='+lang+']');
+        await page.waitForURL(base+back+'**');
+        if(lang==='uz')assert.equal(await page.inputValue('[name=dist]'),'Ойдин');
+        await page.click('#cb');
+        await page.click('#cu [data-c="Ташкент"]');
+        await page.waitForURL(base+other+'**');
+        assert.equal(await page.innerText('#cv'),city);
+        assert.equal(await page.inputValue('[name=dist]'),'');
+        await page.click('#cb');
+        await page.click('#cu [data-c="Алмалык"]');
+        await page.waitForURL(base+back+'**');
+        await page.waitForSelector('.lc');
+      }
+      start();
+      await page.waitForSelector('#gal[data-feed=ready]',{state:'attached'});
+      console.log('PASS bilingual city navigation in both directions with the API held');
+      return;
+    }
     if(mode==='gallery')await page.locator('.lc .ph').click();
     else if(mode!=='unavailable'){
       await page.locator('.lc h3 a').click();
@@ -93,7 +119,7 @@ async function scenario(browser,mode){
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
-    for(const mode of ['updated','removed','gallery','temporary','unavailable'])await scenario(browser,mode);
+    for(const mode of ['cities','updated','removed','gallery','temporary','unavailable'])await scenario(browser,mode);
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -444,7 +444,7 @@ cu.onclick=e=>{
   const button=e.target.closest('button');
   if(!button)return;
   if(cityPage){
-    const link=$('.city-links a[data-city]').find(a=>a.dataset.city===button.dataset.c);
+    const link=$$('.city-links a[data-city]').find(a=>a.dataset.city===button.dataset.c);
     cls();
     if(link&&button.dataset.c!==cityPage){
       const url=new URL(link.href);
