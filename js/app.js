@@ -30,6 +30,9 @@ function applyAdBanner(){
   const banner=$('#adBanner'),image=$('#adImage'),placeholder=$('#adPlaceholder');
   if(!banner||!image||!placeholder)return;
   const source=siteAsset('ad_image');
+  const slot=$('#adv');
+  slot.hidden=!source;
+  image.onerror=()=>{slot.hidden=true};
   if(source){
     image.src=new URL(source,document.baseURI).href;
     image.hidden=false;
@@ -41,7 +44,7 @@ function applyAdBanner(){
     placeholder.hidden=false;
     banner.classList.remove('has-image');
   }
-  /* Пустой блок «Здесь могла быть ваша реклама» ведёт в бота, в раздел рекламы */
+  // Активное объявление без своей ссылки ведёт в раздел рекламы бота.
   let href=OWNER_BOT+'?start=ad';
   const configured=source?String(SITE_ASSETS.ad_link||'').trim():'';
   if(configured){
@@ -55,8 +58,10 @@ function applyAdBanner(){
   banner.rel='noopener noreferrer';
 }
 applyAdBanner();
-document.documentElement.style.setProperty('--ph',`url("${siteAsset('home_desktop')}")`);
-document.documentElement.style.setProperty('--phm',`url("${siteAsset('home_mobile')}")`);
+function setFallback(){
+  document.documentElement.style.setProperty('--ph',`url("${siteAsset('home_desktop')}")`);
+  document.documentElement.style.setProperty('--phm',`url("${siteAsset('home_mobile')}")`);
+}
 const IMG={flat:siteAsset('category_flat'),house:siteAsset('category_house'),office:siteAsset('category_office'),shop:siteAsset('category_shop')};
 const HERO_CONFIG={
   'Алмалык':['city_almalyk_desktop','city_almalyk_mobile'],
@@ -74,7 +79,7 @@ const HERO=Object.fromEntries(Object.entries(HERO_CONFIG).map(([city,keys])=>[ci
 const API_ENABLED=window.RENT_API_ENABLED===true;
 const API_BASE=String(window.RENT_API_BASE||'').replace(/\/+$/,'');
 const cityHero=$('#cityHero'),cityHeroMobile=$('#cityHeroMobile'),cityHeroImage=$('#cityHeroImage');
-cityHeroImage.onerror=()=>{cityHero.hidden=true};
+cityHeroImage.onerror=()=>{cityHero.hidden=true;setFallback()};
 /* ↓ Города: p — "в городе", f — коэффициент цен, d — районы/микрорайоны (замените на свои) */
 const CT={'Алмалык':{p:'в Алмалыке',f:1,d:['Радуга','Ойдин','Телеграф','ГорГаз','5/1','5/2','5/3','Нижняя Терраса','67-квартал','Чехово','Гагарино','Старый базар','Космос','Шанхай','Навруз','Намуна (Депо)','Интернат','ДСК','Хим.городок']},
 'Ташкент':{p:'в Ташкенте',f:1.8,d:['Юнусабад','Мирзо-Улугбек','Чиланзар','Яккасарай','Шайхантахур','Сергели','Мирабад','Яшнабад','Учтепа','Алмазар','Бектемир','Янгихаят']},
@@ -111,7 +116,7 @@ const titleOf=o=>{if(o.source!=='telegram_bot'||!o.kind)return o.title;const n=+
 const F0=()=>({q:'',dist:'',pmin:'',pmax:'',amin:'',amax:'',rooms:'',st:'',sort:'',fav:false});
 let city='Алмалык',cur='all',dl='',sy=null,F=F0();
 // Ошибка или ожидание ответа не означают, что в городе нет объектов.
-let feedState=API_ENABLED?'loading':'ready',savedAt=0;
+let feedState=API_ENABLED?'loading':'ready',savedAt=0,slow=false;
 const isSaved=o=>o.source==='telegram_bot' && savedAt>0;
 function feedNotice(saved,partial=false){
   if(feedState==='ready')return '';
@@ -120,10 +125,27 @@ function feedNotice(saved,partial=false){
     timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'
   }):'';
   const message=saved?t('feed_saved',{date}):partial?t('feed_partial'):busy?'':t('feed_help');
-  return `<div role="status"><strong>${t(busy?'feed_wait':'feed_error')}</strong>${message?`<p>${message}</p>`:''}</div>
+  return `<div role="status"><strong>${t(busy?(slow?'loading_listings':'feed_wait'):'feed_error')}</strong>${message?`<p>${message}</p>`:''}</div>
     ${busy?'':`<button type="button" class="btn" data-retry>${t('feed_retry')}</button>`}`;
 }
-const drawDirs=()=>{$('#dirs').innerHTML=CAT.map(c=>{const n=A.filter(x=>x.cat===c.k&&x.city===city).length;return`<div class="dc" data-go="${c.k}" tabindex="0" role="button" style="--im:url(${IMG[c.k]})"><h3>${c.t}</h3><p>${c.d}</p><ul>${c.s.map(x=>`<li>${x}</li>`).join('')}</ul><span>${feedState==='ready'?t('view_objects',{n}):t('feed_browse')}</span></div>`}).join('')};
+const dirPhotos=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+    if(!isIntersecting)continue;
+    target.style.setProperty('--im',`url("${IMG[target.dataset.go]}")`);
+    dirPhotos.unobserve(target);
+  }
+},{rootMargin:'240px'});
+function drawDirs(){
+  if(!$('#dirs').children.length){
+    $('#dirs').innerHTML=CAT.map(c=>`<div class="dc" data-go="${c.k}" tabindex="0" role="button">
+      <h3>${c.t}</h3><p>${c.d}</p><ul>${c.s.map(x=>`<li>${x}</li>`).join('')}</ul><span></span></div>`).join('');
+    $$('#dirs .dc').forEach(el=>dirPhotos.observe(el));
+  }
+  for(const el of $$('#dirs .dc')){
+    const n=A.filter(x=>x.cat===el.dataset.go&&x.city===city).length;
+    el.querySelector('span').textContent=feedState==='ready'?t('view_objects',{n}):t('feed_browse');
+  }
+}
 const DL=['Посуточно','На месяц','Приобрести'],DLK={'Посуточно':'tab_daily','На месяц':'tab_month','Приобрести':'tab_sale'},DM={'Посуточно':'Посуточно','На месяц':'На месяц','Приобрести':'Продажа'};
 // Названия из RentUz/bot/data/locations.json и короткие названия из старых объявлений.
 const districtAliases=new Map(Object.entries({
@@ -217,9 +239,28 @@ function rangeValid(){
   alert.textContent=[...new Set(errors)].join(' ');
   return !errors.length;
 }
-function draw(){$('#dtabs').innerHTML=DL.map(d=>`<button data-d="${d}" class="${d===dl?'on':''}">${t(DLK[d])}</button>`).join('');$('#tabs').innerHTML=[['all',t('all')],...CAT.map(c=>[c.k,c.t])].map(([k,t])=>`<button data-k="${k}" class="${k===cur?'on':''}">${t}</button>`).join('');
-const valid=rangeValid(),r=valid?rows():[],s=F.sort;if(s)r.sort((a,b)=>s==='p'?a.price-b.price:s==='d'?b.price-a.price:b.area-a.area);
-$('#fn').textContent=FAV.length;$('#fv').classList.toggle('on',F.fav);const hasCity=A.some(o=>o.city===city);
+const quickDeal=$('#quickDeal'),quickKind=$('#quickKind');
+quickDeal.replaceChildren(new Option(t('any_deal'),''),...DL.map(key=>new Option(t(DLK[key]),key)));
+quickKind.replaceChildren(new Option(t('any_kind'),'all'),...CAT.map(c=>new Option(c.t,c.k)));
+quickDeal.onchange=()=>{dl=quickDeal.value;draw()};
+quickKind.onchange=()=>{cur=quickKind.value;draw()};
+function draw(){
+  quickDeal.value=dl;
+  quickKind.value=cur;
+  if(!$('#dtabs').children.length){
+    $('#dtabs').innerHTML=DL.map(d=>`<button data-d="${d}">${t(DLK[d])}</button>`).join('');
+    const categories=[['all',t('all')],...CAT.map(c=>[c.k,c.t])];
+    $('#tabs').innerHTML=categories.map(([k,label])=>`<button data-k="${k}">${label}</button>`).join('');
+  }
+  for(const button of $$('#dtabs button,#tabs button,#fv')){
+    const pressed=button.id==='fv'?F.fav:button.dataset.d===dl||button.dataset.k===cur;
+    button.classList.toggle('on',pressed);
+    button.setAttribute('aria-pressed',String(pressed));
+  }
+  const valid=rangeValid(),r=valid?rows():[],s=F.sort;
+  if(s)r.sort((a,b)=>s==='p'?a.price-b.price:s==='d'?b.price-a.price:b.area-a.area);
+  $('#fn').textContent=FAV.length;
+  const hasCity=A.some(o=>o.city===city);
   const ready=feedState==='ready',notice=$('#feedNotice');
   notice.hidden=ready;
   if(!ready){
@@ -306,9 +347,9 @@ const pageHTML=o=>{const ph=o.photos,t_=tel(o.phone),done=o.status==='rented',pl
 return`<a class="bk" href="#catalog">${t('back_catalog')}</a>${isSaved(o)?`<div class="feed-notice">${feedNotice(true)}</div>`:''}<div class="ob"><div class="photos">${ph.length?`<div class="c3${ph.length>1?'':' one'}" tabindex="0" role="region" aria-roledescription="${t('carousel')}" aria-label="${t('photos_of',{t:T})}" data-c3="${o.id}"><div class="c3-stage">${ph.map((s,j)=>`<figure class="c3-it" data-i="${j}"><img src="${s}" alt="${t('photo_n',{t:T,n:j+1})}" draggable="false" ${j>2&&j<ph.length-2?'loading="lazy"':''}></figure>`).join('')}</div>${ph.length>1?`<button type="button" class="c3-nav c3-prev" aria-label="${t('prev_photo')}">‹</button><button type="button" class="c3-nav c3-next" aria-label="${t('next_photo')}">›</button>`:''}<span class="cn2 c3-count">1 / ${ph.length}</span></div>${ph.length>1?`<input type="range" class="c3-bar" min="0" max="${ph.length-1}" step="1" value="0" aria-label="${t('scroll_photos')}">`:''}
 `:`<div class="no-photo">${t('no_photo')}</div>`}</div>
 <div class="tx"><h3>${t('desc')}</h3><p>${o.desc}</p>${o.features&&o.features.length?`<h3>${t('features')}</h3><ul class="pl">${o.features.map(y=>`<li>${y}</li>`).join('')}</ul>`:''}<p class="location-note">${t('area_hint')}
-  <a href="https://yandex.uz/maps/?text=${encodeURIComponent(unesc(place))}" target="_blank" rel="noopener noreferrer">${t('area_map')} ↗</a></p>
+  <a href="https://yandex.uz/maps/?text=${encodeURIComponent(unesc(place))}" target="_blank" rel="noopener noreferrer">${t('area_map')} <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14 14 4M5 4h9v9"/></svg></a></p>
 </div>
-<aside class="sd"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em><em class="st-${o.status||'free'}">${stl(o)}</em></div><h2>${T}</h2><div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div><div class="sg"><div><b>${t('city')}</b>${cityName(o.city)}</div><div><b>${t('district')}</b>${districtLabel(o.district)||'—'}</div><div><b>${t('area')}</b>${o.area} ${t('m2')}</div><div><b>${t('floor')}</b>${floorOf(o)}</div>${o.rooms?`<div><b>${t('rooms')}</b>${o.rooms}</div>`:''}</div>
+<aside class="sd"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em><em class="st-${isSaved(o)?'saved':o.status||'free'}">${stl(o)}</em></div><h2>${T}</h2><div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div><div class="sg"><div><b>${t('city')}</b>${cityName(o.city)}</div><div><b>${t('district')}</b>${districtLabel(o.district)||'—'}</div><div><b>${t('area')}</b>${o.area} ${t('m2')}</div><div><b>${t('floor')}</b>${floorOf(o)}</div>${o.rooms?`<div><b>${t('rooms')}</b>${o.rooms}</div>`:''}</div>
 ${done?`<p class="note">${t('already',{s:ST.rented.toLowerCase()})}</p>`:`<div class="own"><small>${t('owner_contacts')}</small><b>${o.owner||t('owner_default')}</b>${t_?`<a href="${t_}">${o.phone}</a>`:''}</div>${t_?`<a class="btn" href="${t_}">${t('call_owner')}</a>`:''}`}${tgHref(o,msg)&&!done?`<a class="btn w" href="${escHTML(tgHref(o,msg))}" target="_blank" rel="noopener">${t('write_tg')}</a>`:''}<button type="button" class="btn w${FAV.includes(o.id)?' on':''}" data-f="${o.id}" aria-pressed="${FAV.includes(o.id)}">${t('fav')}</button>
   ${done?'':`<p class="safe-short">${t('safe_short')}</p>`}</aside></div>${done||!t_?'':`<a class="fcall" href="${t_}">${t('call_owner')}</a>`}`};
 const MD=document.querySelector('meta[name=description]'),D0=MD.content;const OG=document.querySelector('meta[property="og:image"]');if(OG)OG.content=new URL(siteAsset('social_preview'),document.baseURI).href;
@@ -369,10 +410,14 @@ if(h){
   cityHero.hidden=false;
 }else{
   cityHero.hidden=true;
+  setFallback();
   cityHeroMobile.removeAttribute('srcset');
   cityHeroImage.removeAttribute('src');
 }
-$('#cv').textContent=cityName(c);$$('#cu button').forEach(b=>b.classList.toggle('on',b.dataset.c===c));$$('.cl').forEach(e=>e.textContent=window.LANG==='uz'?cityIn(c):CT[c].p);$$('.cn').forEach(e=>e.textContent=cityName(c));
+$('#cv').textContent=cityName(c);$$('#cu button').forEach(b=>{
+  b.classList.toggle('on',b.dataset.c===c);
+  b.setAttribute('aria-selected',String(b.dataset.c===c));
+});$$('.cl').forEach(e=>e.textContent=window.LANG==='uz'?cityIn(c):CT[c].p);$$('.cn').forEach(e=>e.textContent=cityName(c));
 fillDist();drawDirs();draw();heroVideo()}
 $$('#cu button').forEach(b=>{b.textContent=cityName(b.dataset.c)});
 const cs=$('#cs'),cbn=$('#cb'),cu=$('#cu'),cls=()=>{cu.hidden=true;cs.classList.remove('open');cbn.setAttribute('aria-expanded','false')};
@@ -414,7 +459,7 @@ addEventListener('keydown',e=>{
 });
 const nav=$$('#lk a:not(.btn)');
 const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)nav.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id))}),{rootMargin:'-40% 0px -55% 0px'});
-['directions','catalog','owner','contacts'].forEach(id=>so.observe(document.getElementById(id)));
+['home','directions','catalog','owner','faq','safety','contacts'].forEach(id=>so.observe(document.getElementById(id)));
 $('#yr').textContent=new Date().getFullYear();
 /* ===== Объявления и реклама из Telegram-бота (API на Render) ===== */
 const escHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -472,6 +517,11 @@ function readCache(){
 async function loadBotListings(){
   if(!API_ENABLED||fetching)return;
   fetching=true;
+  const delayed=setTimeout(()=>{
+    slow=true;
+    draw();
+    if(!$('#obj .sd')&&document.body.classList.contains('pg'))route();
+  },6000);
   if(feedState!=='loading'){
     feedState='loading';drawDirs();draw();route();
   }
@@ -487,7 +537,7 @@ async function loadBotListings(){
   }catch(error){
     feedState='error';
     console.warn('Could not refresh listings',error);
-  }finally{fetching=false}
+  }finally{clearTimeout(delayed);slow=false;fetching=false}
   refreshCatalog();
 }
 async function loadBotAds(){
@@ -512,7 +562,13 @@ function scrubTick(){
   const top=wrapEl.getBoundingClientRect().top;
   homeEl.style.visibility=top<=0?'hidden':'';
   hd.classList.toggle('on',top<80);
-  const dur=hv.duration,d=hs.offsetHeight;if(!dur||!d)return;
+  const d=hs.offsetHeight;
+  if(!hv.hasAttribute('src')&&scrollY>0&&scrollY<d&&(!location.hash||location.hash==='#home')){
+    // Видео запрашивается только во время прокрутки обложки.
+    hv.preload='auto';
+    hv.src=absUrl(vKey);
+  }
+  const dur=hv.duration;if(!dur||!d)return;
   vTarget=Math.min(1,Math.max(0,scrollY/d))*Math.max(0,dur-0.05);
   if(!hv.seeking&&Math.abs(hv.currentTime-vTarget)>0.02)hv.currentTime=vTarget;
 }
@@ -521,14 +577,13 @@ hv.addEventListener('seeked',()=>{if(scrubOn&&Math.abs(hv.currentTime-vTarget)>0
 hv.addEventListener('loadedmetadata',scrubReq);
 hv.addEventListener('error',()=>{vFailed=true;heroVideo()});
 addEventListener('scroll',scrubReq,{passive:true});addEventListener('resize',scrubReq);
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function heroVideo(){
-  const cfg=HERO_VIDEO[city],on=!!cfg&&DESK.matches&&!vFailed;
+  const cfg=HERO_VIDEO[city];
+  const on=!!cfg&&DESK.matches&&!vFailed&&!reduceMotion.matches&&!navigator.connection?.saveData;
   if(on&&vKey!==cfg.src){
-    vKey=cfg.src;const url=absUrl(cfg.src);hv.poster=absUrl(cfg.poster);
-    /* Видео скачивается целиком заранее: так перемотка прокруткой работает плавно на любом хостинге. */
-    fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.blob()})
-      .then(b=>{if(vKey===cfg.src)hv.src=URL.createObjectURL(b)})
-      .catch(()=>{if(vKey===cfg.src)hv.src=url});
+    vKey=cfg.src;
+    hv.poster=absUrl(cfg.poster);
   }
   hv.hidden=!on;hs.hidden=!on;document.body.classList.toggle('scrub',on);
   if(on)cityHero.hidden=true;else cityHero.hidden=!cityHeroImage.getAttribute('src');
@@ -536,6 +591,7 @@ function heroVideo(){
   scrubOn=on;scrubReq();
 }
 DESK.addEventListener?.('change',heroVideo);
+reduceMotion.addEventListener?.('change',heroVideo);
 
 /* Временно показываем только города из js/config.js (RENT_ACTIVE_CITIES) */
 const ACTIVE=Array.isArray(window.RENT_ACTIVE_CITIES)&&window.RENT_ACTIVE_CITIES.some(c=>CT[c])?window.RENT_ACTIVE_CITIES.filter(c=>CT[c]):Object.keys(CT);

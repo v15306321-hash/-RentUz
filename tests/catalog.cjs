@@ -199,11 +199,38 @@ async function second(b){
   console.log('PASS menus, validation, district aliases, RU→UZ, keyboard, photos, price, favorites');
 }
 
+async function third(b){
+  for (const w of [320,390,1041,1440]){
+    const p=await session(b,w,w>760?850:700,true);
+    const firstVideo=videoRequests;
+    await go(p,'');
+    assert.equal(await p.locator('#heroScrub').isVisible(),false);
+    assert.equal(await p.locator('#adv').isVisible(),false);
+    assert.equal(firstVideo,videoRequests);
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth===innerWidth));
+    await p.selectOption('#quickDeal','Посуточно');
+    await p.selectOption('#quickKind','house');
+    await p.click('.bt a');
+    assert.equal(await p.locator('.lc').count(),1);
+    assert.equal(await p.innerText('#tabs .on'),'Дома и дачи');
+    assert.equal(await p.innerText('#dtabs .on'),'Посуточно');
+    if(w<760)await p.click('#fltToggle');
+    await p.click('#flt button[type=reset]');
+    await p.waitForSelector('#tabs [data-k=all].on');
+    assert.equal(await p.inputValue('#quickKind'),'all');
+    assert.equal(await p.inputValue('#quickDeal'),'');
+    assert.equal(await p.locator('.lc').count(),2);
+    await p.context().close();
+  }
+  console.log('PASS quick search, reduced motion, empty ads, layout at 320 / 390 / 1041 / 1440');
+}
+
 (async()=>{
   const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   try{
     await first(b);
     await second(b);
+    await third(b);
     assert.deepEqual(errors,[]);
   }finally{await b.close()}
 })().catch(e=>{console.error(e,errors);process.exitCode=1});
