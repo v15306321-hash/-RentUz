@@ -57,7 +57,9 @@ def _admin_card(order: dict) -> str:
 
 async def _send_photos_to_owner(bot, order_id: int) -> None:
     photos = await get_order_photos(order_id)
-    if photos:
+    if len(photos) == 1:
+        await bot.send_photo(OWNER_CHAT_ID, photos[0]["file_id"])
+    elif photos:
         await bot.send_media_group(OWNER_CHAT_ID, [InputMediaPhoto(media=p["file_id"]) for p in photos[:10]])
 
 

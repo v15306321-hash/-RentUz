@@ -44,7 +44,7 @@ def parse_price(value: str) -> tuple[Decimal, str] | None:
     currency = "UZS"
     if "$" in raw or "usd" in raw or "долл" in raw or "dollar" in raw:
         currency = "USD"
-    cleaned = re.sub(r"(\$|usd|долл\w*|dollar\w*|сум|so[‘'`]?m|uzs)", "", raw)
+    cleaned = re.sub(r"(\$|usd|долл\w*|dollar\w*|сум|so[‘’ʻʼ'`]?m|uzs)", "", raw)
     number = parse_number(cleaned)
     if number is None or number <= 0:
         return None
