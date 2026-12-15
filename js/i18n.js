@@ -1,13 +1,30 @@
 /* ===== Язык сайта: русский / узбекский =====
    Язык выбирается кнопкой RU | UZ в шапке, запоминается в браузере, можно открыть ссылкой ?lang=uz */
-(function(){
+if(typeof document!=='undefined'){
+  const html=document.documentElement;
   const q=new URLSearchParams(location.search).get('lang');
   let saved=null;try{saved=localStorage.getItem('lang')}catch(_){}
-  window.LANG=(q==='uz'||q==='ru')?q:(saved==='uz'?'uz':'ru');
-  try{if(q==='uz'||q==='ru')localStorage.setItem('lang',q)}catch(_){}
-  document.documentElement.lang=window.LANG==='uz'?'uz':'ru';
-  if(window.LANG==='uz'){const c=document.getElementById('canon');if(c)c.href=c.href.split('?')[0]+'?lang=uz'}
-})();
+  const explicit=q==='uz'||q==='ru';
+  window.LANG=html.dataset.localized?html.lang:explicit?q:(saved==='uz'?'uz':'ru');
+  if(html.dataset.localized){
+    const requested=explicit?q:(location.pathname==='/'&&saved==='uz'?'uz':html.lang);
+    if(explicit)try{localStorage.setItem('lang',q)}catch(_){}
+    if(requested!==html.lang)location.replace(languageURL(requested));
+  }else{
+    if(explicit)try{localStorage.setItem('lang',q)}catch(_){}
+    html.lang=window.LANG;
+    if(window.LANG==='uz'){const c=document.getElementById('canon');if(c)c.href=c.href.split('?')[0]+'?lang=uz'}
+  }
+}
+
+function languageURL(lang){
+  const u=new URL(location.href);
+  if(document.documentElement.dataset.localized){
+    u.pathname=new URL(document.querySelector('link[hreflang="'+lang+'"]').href).pathname;
+    u.searchParams.delete('lang');
+  }else u.searchParams.set('lang',lang);
+  return u;
+}
 
 const I18N={
 ru:{
@@ -21,8 +38,8 @@ ru:{
   feed_saved:'Сохранённая копия от {date} (Ташкент). Уточните цену и доступность у владельца.',
   feed_partial:'Показана только доступная часть каталога.',feed_old:'Из копии',feed_missing:'Объявление больше недоступно',
   feed_browse:'Перейти в каталог',feed_reset:'Сбросить всё',
-  page_title:'RENT UZBEKISTAN — аренда и продажа недвижимости',
-  page_desc:'RENT UZBEKISTAN — квартиры, дома, офисы, магазины и склады в аренду и на продажу в городах Узбекистана.',
+  page_title:'Недвижимость в Алмалыке и Ташкенте — RENT UZBEKISTAN',
+  page_desc:'Аренда и продажа недвижимости в Алмалыке и Ташкенте. Сравнивайте квартиры, дома и помещения по району, цене и площади. Фото и контакты владельцев.',
   nav_aria:'Основное меню',nav_dir:'Направления',nav_cat:'Каталог',nav_owner:'Выставить объект',nav_contacts:'Контакты',nav_contact_btn:'Связаться',
   city_aria:'Выберите город',menu_aria:'Меню',lang_aria:'Язык сайта',
   hero_title:'Аренда и продажа<br>недвижимости',
@@ -87,8 +104,8 @@ uz:{
   feed_saved:'{date} da saqlangan nusxa (Toshkent vaqti). Narx va mavjudligini egasidan aniqlang.',
   feed_partial:'Katalogning faqat mavjud qismi ko‘rsatilgan.',feed_old:'Nusxadan',feed_missing:'Bu e’lon endi mavjud emas',
   feed_browse:'Katalogga o‘tish',feed_reset:'Hammasini tozalash',
-  page_title:'RENT UZBEKISTAN — ko‘chmas mulk ijarasi va savdosi',
-  page_desc:'RENT UZBEKISTAN — O‘zbekiston shaharlarida kvartiralar, hovlilar, ofislar, do‘konlar va omborlar ijarasi va savdosi.',
+  page_title:'Olmaliq va Toshkentda ko‘chmas mulk — RENT UZBEKISTAN',
+  page_desc:'Olmaliq va Toshkentda ko‘chmas mulk ijarasi va savdosi. Kvartira, hovli va binolarni hudud, narx va maydon bo‘yicha solishtiring. Rasmlar va egalarining aloqa ma’lumotlari.',
   nav_aria:'Asosiy menyu',nav_dir:'Yo‘nalishlar',nav_cat:'Katalog',nav_owner:'E’lon joylash',nav_contacts:'Aloqa',nav_contact_btn:'Bog‘lanish',
   city_aria:'Shaharni tanlang',menu_aria:'Menyu',lang_aria:'Sayt tili',
   hero_title:'Ko‘chmas mulk<br>ijarasi va savdosi',
@@ -164,19 +181,32 @@ function applyI18n(root){
   root.querySelectorAll('[data-i18n-ph]').forEach(el=>{el.placeholder=t(el.dataset.i18nPh)});
   root.querySelectorAll('[data-i18n-aria]').forEach(el=>{el.setAttribute('aria-label',t(el.dataset.i18nAria))});
   root.querySelectorAll('[data-i18n-alt]').forEach(el=>{el.alt=t(el.dataset.i18nAlt)});
+  if(document.documentElement.dataset.localized)return;
   document.title=t('page_title');
   const md=document.querySelector('meta[name=description]');if(md)md.content=t('page_desc');
-  document.querySelectorAll('.lng button').forEach(b=>{const on=b.dataset.lang===window.LANG;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});
 }
 function setLang(l){
   if(l!=='ru'&&l!=='uz')return;
   try{localStorage.setItem('lang',l)}catch(_){}
-  /* Язык передаётся в адресе (?lang=uz): смена параметра всегда перезагружает страницу,
-     даже если в адресе есть #якорь (раньше из-за #directions перезагрузки не было). */
-  const u=new URL(location.href);u.searchParams.set('lang',l);
+  const u=languageURL(l);
   if(l===window.LANG)return;
   document.dispatchEvent(new CustomEvent('languagechangebefore',{detail:u}));
   location.assign(u.href);
 }
-document.addEventListener('click',e=>{const b=e.target.closest('.lng button');if(b){e.preventDefault();setLang(b.dataset.lang)}});
-applyI18n();
+if(typeof document!=='undefined'){
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('.lng button,.other-lang');
+    if(b&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+      e.preventDefault();
+      setLang(b.dataset.lang||b.hreflang);
+    }
+  });
+  applyI18n();
+  document.querySelectorAll('.lng button').forEach(b=>{
+    const on=b.dataset.lang===window.LANG;
+    b.classList.toggle('on',on);
+    b.setAttribute('aria-pressed',String(on));
+  });
+}else if(typeof module!=='undefined'){
+  module.exports={I18N,I18N_CITY_UZ};
+}

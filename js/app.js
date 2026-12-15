@@ -24,7 +24,9 @@ const ASSET_DEFAULTS={
 let SITE_ASSETS={...ASSET_DEFAULTS,...(window.RENT_SITE_ASSETS||{})};
 try{SITE_ASSETS={...SITE_ASSETS,...JSON.parse(localStorage.getItem('rent_site_assets_v1')||'{}')}}catch(_){}
 /* Абсолютный адрес: относительный путь внутри CSS-переменной браузер считает от папки css/ — из-за этого не грузились фото обложки и направлений. */
-const absUrl=u=>{if(!u)return'';try{return new URL(u,document.baseURI).href}catch(_){return u}};
+const cityPage=document.documentElement.dataset.city;
+const assetBase=document.documentElement.dataset.localized?location.origin+'/':document.baseURI;
+const absUrl=u=>{if(!u)return'';try{return new URL(u,assetBase).href}catch(_){return u}};
 const siteAsset=k=>absUrl(SITE_ASSETS[k]||ASSET_DEFAULTS[k]||'');
 function applyAdBanner(){
   const banner=$('#adBanner'),image=$('#adImage'),placeholder=$('#adPlaceholder');
@@ -34,7 +36,7 @@ function applyAdBanner(){
   slot.hidden=!source;
   image.onerror=()=>{slot.hidden=true};
   if(source){
-    image.src=new URL(source,document.baseURI).href;
+    image.src=new URL(source,assetBase).href;
     image.hidden=false;
     placeholder.hidden=true;
     banner.classList.add('has-image');
@@ -426,6 +428,16 @@ cbn.onclick=()=>{const o=cu.hidden;cu.hidden=!o;cs.classList.toggle('open',o);cb
 cu.onclick=e=>{
   const button=e.target.closest('button');
   if(!button)return;
+  if(cityPage){
+    const link=$('.city-links a[data-city]').find(a=>a.dataset.city===button.dataset.c);
+    cls();
+    if(link&&button.dataset.c!==cityPage){
+      const url=new URL(link.href);
+      if(location.hash==='#catalog')url.hash='catalog';
+      location.assign(url);
+    }
+    return;
+  }
   const anchor=[...document.querySelectorAll('.wrap > section,footer')]
     .find(section=>section.getBoundingClientRect().bottom>hd.offsetHeight);
   const top=anchor?.getBoundingClientRect().top;
@@ -579,7 +591,7 @@ hv.addEventListener('error',()=>{vFailed=true;heroVideo()});
 addEventListener('scroll',scrubReq,{passive:true});addEventListener('resize',scrubReq);
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function heroVideo(){
-  const cfg=HERO_VIDEO[city];
+  const cfg=!cityPage&&HERO_VIDEO[city];
   const on=!!cfg&&DESK.matches&&!vFailed&&!reduceMotion.matches&&!navigator.connection?.saveData;
   if(on&&vKey!==cfg.src){
     vKey=cfg.src;
@@ -600,8 +612,19 @@ const okCity=c=>CT[c]&&ACTIVE.includes(c);
 let sv=null;try{sv=localStorage.getItem('city')}catch(_){}
 /* Ссылка из бота: ?city=Ташкент&deal=sale — открыть сразу нужный город и тип сделки. */
 const QS=new URLSearchParams(location.search),qCity=QS.get('city');if(QS.get('deal')==='sale')dl='Приобрести';else if(QS.get('deal')==='daily')dl='Посуточно';
+if(QS.get('deal')==='rent')dl='На месяц';
+if(cityPage||QS.get('kind')==='flat')cur='flat';
 if(API_ENABLED)readCache();
-setCity(okCity(qCity)?qCity:okCity(sv)?sv:ACTIVE[0]);
+setCity(okCity(cityPage)?cityPage:okCity(qCity)?qCity:okCity(sv)?sv:ACTIVE[0]);
+if(cityPage){
+  const preset=QS.get('district');
+  const select=fltF.elements.dist;
+  if(preset&&[...select.options].some(o=>o.value===preset)){
+    F.dist=preset;
+    select.value=preset;
+    draw();
+  }
+}
 // Передаём фильтры только при переключении языка в этой вкладке.
 const LANGUAGE_SEARCH='rent_language_search';
 document.addEventListener('languagechangebefore',e=>{

@@ -6,9 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 rm -rf public
 mkdir public
-cp -r index.html robots.txt sitemap.xml llms.txt css js data assets admin public/
-# Старый экспорт остаётся пригодным для редактора и для хостинга без Node.js.
-if command -v node >/dev/null; then
-  node scripts/site-assets.cjs
-fi
+cp -r index.html robots.txt llms.txt css js data assets admin public/
+node scripts/site-assets.cjs
+node scripts/geo.cjs
+node tests/geo.cjs
 echo "Site built: $(find public -type f | wc -l) files"
