@@ -92,7 +92,7 @@ const NEAR={flat:['Школа','Детский сад','Больница','Ма�
 if(window.LANG==='uz')Object.assign(NEAR,I18N_NEAR_UZ);
 const SLOTS={flat:['Гостиная','Спальня','Кухня','Санузел','Балкон','Вид из окна'],house:['Гостиная','Спальня','Кухня','Санузел','Двор','Терраса'],office:['Рабочая зона','Переговорная','Кухня','Санузел','Вход','Парковка'],shop:['Торговый зал','Витрина','Подсобка','Санузел','Вход','Парковка']};
 /* ===== v2: данные, поиск, избранное, статусы, галерея ===== */
-const ST={free:t('st_free'),rented:t('st_rented')},stl=o=>ST[o.status]||ST.free;
+const ST={free:t('st_free'),rented:t('st_rented')},stl=o=>isSaved(o)?t('feed_old'):(ST[o.status]||ST.free);
 /* Объявления: data/listings.js + Telegram-бот (API). Черновики из админки видны только в браузере администратора. */
 const LS='arenda_listings_v1';let A=null;try{A=JSON.parse(localStorage.getItem(LS))}catch(_){}
 if(!Array.isArray(A))A=window.LISTINGS||[];
@@ -113,19 +113,51 @@ const titleOf=o=>{if(o.source!=='telegram_bot'||!o.kind)return o.title;const n=+
   return t('t_'+o.kind)||o.title};
 const F0=()=>({q:'',dist:'',pmin:'',pmax:'',amin:'',amax:'',rooms:'',st:'',sort:'',fav:false});
 let city='Алмалык',cur='all',dl='',sy=null,F=F0();
-const drawDirs=()=>{$('#dirs').innerHTML=CAT.map(c=>{const n=A.filter(x=>x.cat===c.k&&x.city===city).length;return`<div class="dc" data-go="${c.k}" tabindex="0" role="button" style="--im:url(${IMG[c.k]})"><h3>${c.t}</h3><p>${c.d}</p><ul>${c.s.map(x=>`<li>${x}</li>`).join('')}</ul><span>${t('view_objects',{n})}</span></div>`}).join('')};
+// Ошибка или ожидание ответа не означают, что в городе нет объектов.
+let feedState=API_ENABLED?'loading':'ready',savedAt=0;
+const isSaved=o=>o.source==='telegram_bot' && savedAt>0;
+function feedNotice(saved,partial=false){
+  if(feedState==='ready')return '';
+  const busy=feedState==='loading';
+  const date=saved?new Date(savedAt).toLocaleString('ru-RU',{
+    timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'
+  }):'';
+  const message=saved?t('feed_saved',{date}):partial?t('feed_partial'):busy?'':t('feed_help');
+  return `<div role="status"><strong>${t(busy?'feed_wait':'feed_error')}</strong>${message?`<p>${message}</p>`:''}</div>
+    ${busy?'':`<button type="button" class="btn" data-retry>${t('feed_retry')}</button>`}`;
+}
+const drawDirs=()=>{$('#dirs').innerHTML=CAT.map(c=>{const n=A.filter(x=>x.cat===c.k&&x.city===city).length;return`<div class="dc" data-go="${c.k}" tabindex="0" role="button" style="--im:url(${IMG[c.k]})"><h3>${c.t}</h3><p>${c.d}</p><ul>${c.s.map(x=>`<li>${x}</li>`).join('')}</ul><span>${feedState==='ready'?t('view_objects',{n}):t('feed_browse')}</span></div>`}).join('')};
 const DL=['Посуточно','На месяц','Приобрести'],DLK={'Посуточно':'tab_daily','На месяц':'tab_month','Приобрести':'tab_sale'},DM={'Посуточно':'Посуточно','На месяц':'На месяц','Приобрести':'Продажа'};
 const rows=()=>{const q=F.q.trim().toLowerCase();return A.filter(o=>o.city===city&&(cur==='all'||o.cat===cur)&&(!dl||o.term===DM[dl])&&(!F.dist||o.district===F.dist)&&(!F.pmin||o.price>=+F.pmin)&&(!F.pmax||o.price<=+F.pmax)&&(!F.amin||o.area>=+F.amin)&&(!F.amax||o.area<=+F.amax)&&(!F.rooms||(F.rooms==='4'?o.rooms>=4:o.rooms===+F.rooms))&&(!F.st||o.status===F.st)&&(!F.fav||FAV.includes(o.id))&&(!q||`${o.title} ${titleOf(o)} ${o.district} ${o.desc}`.toLowerCase().includes(q)))};
 const card=o=>{const f=FAV.includes(o.id),s=o.status||'free';return`<article class="lc s-${s}" data-i="${o.id}"><div class="pw"><button type="button" class="ph" data-g="${o.id}" aria-label="${t('see_photos',{t:titleOf(o)})}" style="background-image:url('${o.photos[0]||IMG[o.cat]}')"></button><span class="bd st-${s}">${stl(o)}</span><span class="cn2">${t('photos_n',{n:o.photos.length||1})}</span><button type="button" class="hr${f?' on':''}" data-f="${o.id}" aria-label="${t('add_fav',{t:titleOf(o)})}">♥</button></div><div class="cb"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em></div><h3>${titleOf(o)}</h3><div class="dd">${o.district}</div><div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div><div class="sp"><span>${o.area} ${t('m2')}</span><span>${o.rooms?t('rooms_n',{n:o.rooms}):floorOf(o)}</span></div>${s==='rented'||!o.phone?'':`<a class="cl2" href="${tel(o.phone)}">${t('call')}</a>`}</div></article>`};
 function draw(){$('#dtabs').innerHTML=DL.map(d=>`<button data-d="${d}" class="${d===dl?'on':''}">${t(DLK[d])}</button>`).join('');$('#tabs').innerHTML=[['all',t('all')],...CAT.map(c=>[c.k,c.t])].map(([k,t])=>`<button data-k="${k}" class="${k===cur?'on':''}">${t}</button>`).join('');
 const r=rows(),s=F.sort;if(s)r.sort((a,b)=>s==='p'?a.price-b.price:s==='d'?b.price-a.price:b.area-a.area);
-$('#fn').textContent=FAV.length;$('#fv').classList.toggle('on',F.fav);$('#fc').textContent=t('found',{n:r.length});updFltCount();
-$('#gal').innerHTML=r.map(card).join('')||(botLoading&&!A.some(o=>o.city===city)?`<p class="note">${t('loading_listings')}</p>`:A.some(o=>o.city===city)?`<p class="note">${t('no_match')}</p>`:`<div class="empty"><b>${t('empty_title',{city:cityName(city)})}</b><p>${t('empty_text')}</p><a class="btn" href="${OWNER_BOT}?start=list" target="_blank" rel="noopener">${t('empty_btn')}</a></div>`)}
+$('#fn').textContent=FAV.length;$('#fv').classList.toggle('on',F.fav);const hasCity=A.some(o=>o.city===city);
+  const ready=feedState==='ready',notice=$('#feedNotice');
+  notice.hidden=ready;
+  if(!ready){
+    const html=feedNotice(A.some(o=>o.city===city&&isSaved(o)),hasCity);
+    if(notice.innerHTML!==html)notice.innerHTML=html;
+  }else notice.replaceChildren();
+  $('#catalog .hdg p').hidden=!ready||!hasCity;
+  $('#catalog [data-i18n=cat_note]').hidden=!ready||!hasCity;
+  $('#fc').textContent=ready?t('found',{n:r.length}):'';
+  $('#gal').setAttribute('aria-busy',String(feedState==='loading'));
+  updFltCount();
+  let html=r.map(card).join('');
+  if(!r.length&&hasCity)html=`<div class="empty"><p>${t('no_match')}</p><button type="button" data-clear class="btn">${t('feed_reset')}</button></div>`;
+  if(!hasCity&&ready)html=`<div class="empty"><b>${t('empty_title',{city:cityName(city)})}</b><p>${t('empty_text')}</p><a class="btn" href="${OWNER_BOT}?start=list" target="_blank" rel="noopener">${t('empty_btn')}</a></div>`;
+  $('#gal').innerHTML=html;
+}
 const sel=k=>{cur=k;draw()};
 const fillDist=()=>{const available=[...new Set([...CT[city].d,...A.filter(x=>x.city===city).map(x=>x.district).filter(Boolean)])];$('#flt [name=dist]').innerHTML=`<option value="">${t('all_districts')}</option>`+available.map(x=>`<option>${x}</option>`).join('');F.dist=''};
 $('#flt').oninput=e=>{if(e.target.name){F[e.target.name]=e.target.value;draw()}};
 $('#flt').onsubmit=e=>e.preventDefault();
-$('#flt').onreset=()=>setTimeout(()=>{F=F0();draw()});
+$('#flt').onreset=()=>setTimeout(()=>{F=F0();cur='all';dl='';draw()});
+document.addEventListener('click',event=>{
+  if(event.target.closest('[data-retry]'))loadBotListings();
+  if(event.target.closest('[data-clear]'))$('#flt').reset();
+});
 $('#fv').onclick=()=>{F.fav=!F.fav;draw()};
 /* Фильтры на телефоне спрятаны под кнопку «Фильтры» (на компьютере всегда открыты) */
 const fltT=$('#fltToggle'),fltF=$('#flt');
@@ -156,7 +188,7 @@ const tgUrl=o=>{const ov=SITE_ASSETS.tg_overrides||{},key=(o.source==='telegram_
   try{const u=new URL(String(v||'').trim());return['http:','https:'].includes(u.protocol)?u:null}catch(_){return null}};
 const tgHref=(o,msg)=>{const u=tgUrl(o);if(!u)return'';if(/^(t\.me|telegram\.me)$/i.test(u.hostname)&&!u.searchParams.has('text'))u.searchParams.set('text',decodeURIComponent(msg));return u.href};
 const pageHTML=o=>{const ph=o.photos.length?o.photos:[IMG[o.cat]],t_=tel(o.phone),done=o.status==='rented',place=[cityName(o.city),o.district].filter(Boolean).join(', '),msg=encodeURIComponent(unesc(t('tg_msg',{site:location.hostname,t:titleOf(o),place})));const T=titleOf(o);
-return`<a class="bk" href="#catalog">${t('back_catalog')}</a><div class="ob"><div><div class="c3${ph.length>1?'':' one'}" tabindex="0" role="region" aria-roledescription="${t('carousel')}" aria-label="${t('photos_of',{t:T})}" data-c3="${o.id}"><div class="c3-stage">${ph.map((s,j)=>`<figure class="c3-it" data-i="${j}"><img src="${s}" alt="${t('photo_n',{t:T,n:j+1})}" draggable="false" ${j>2&&j<ph.length-2?'loading="lazy"':''}></figure>`).join('')}</div>${ph.length>1?`<button type="button" class="c3-nav c3-prev" aria-label="${t('prev_photo')}">‹</button><button type="button" class="c3-nav c3-next" aria-label="${t('next_photo')}">›</button>`:''}<span class="cn2 c3-count">1 / ${ph.length}</span></div>${ph.length>1?`<input type="range" class="c3-bar" min="0" max="${ph.length-1}" step="1" value="0" aria-label="${t('scroll_photos')}">`:''}
+return`<a class="bk" href="#catalog">${t('back_catalog')}</a>${isSaved(o)?`<div class="feed-notice">${feedNotice(true)}</div>`:''}<div class="ob"><div><div class="c3${ph.length>1?'':' one'}" tabindex="0" role="region" aria-roledescription="${t('carousel')}" aria-label="${t('photos_of',{t:T})}" data-c3="${o.id}"><div class="c3-stage">${ph.map((s,j)=>`<figure class="c3-it" data-i="${j}"><img src="${s}" alt="${t('photo_n',{t:T,n:j+1})}" draggable="false" ${j>2&&j<ph.length-2?'loading="lazy"':''}></figure>`).join('')}</div>${ph.length>1?`<button type="button" class="c3-nav c3-prev" aria-label="${t('prev_photo')}">‹</button><button type="button" class="c3-nav c3-next" aria-label="${t('next_photo')}">›</button>`:''}<span class="cn2 c3-count">1 / ${ph.length}</span></div>${ph.length>1?`<input type="range" class="c3-bar" min="0" max="${ph.length-1}" step="1" value="0" aria-label="${t('scroll_photos')}">`:''}
 <div class="tx"><h3>${t('desc')}</h3><p>${o.desc}</p>${o.features&&o.features.length?`<h3>${t('features')}</h3><ul class="pl">${o.features.map(y=>`<li>${y}</li>`).join('')}</ul>`:''}<h3>${t('near')}</h3><ul class="pl">${NEAR[o.cat].map(y=>`<li>${y}</li>`).join('')}</ul>${locHTML(o)}</div></div>
 <aside class="sd"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em><em class="st-${o.status||'free'}">${stl(o)}</em></div><h2>${T}</h2><div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div><div class="sg"><div><b>${t('city')}</b>${cityName(o.city)}</div><div><b>${t('district')}</b>${o.district}</div><div><b>${t('area')}</b>${o.area} ${t('m2')}</div><div><b>${t('floor')}</b>${floorOf(o)}</div>${o.rooms?`<div><b>${t('rooms')}</b>${o.rooms}</div>`:''}</div>
 ${done?`<p class="note">${t('already',{s:stl(o).toLowerCase()})}</p>`:`<div class="own"><small>${t('owner_contacts')}</small><b>${o.owner||t('owner_default')}</b>${t_?`<a href="${t_}">${o.phone}</a>`:''}</div>${t_?`<a class="btn" href="${t_}">${t('call_owner')}</a>`:''}`}${tgHref(o,msg)&&!done?`<a class="btn w" href="${escHTML(tgHref(o,msg))}" target="_blank" rel="noopener">${t('write_tg')}</a>`:''}<button type="button" class="btn w${FAV.includes(o.id)?' on':''}" data-f="${o.id}">${t('fav')}</button></aside></div>${done||!t_?'':`<a class="fcall" href="${t_}">${t('call_owner')}</a>`}`};
@@ -221,7 +253,12 @@ function initLoc(box){if(!box)return;const lat=+box.dataset.lat,lon=+box.dataset
   dist.querySelector('.loc-me').onclick=e=>{e.stopPropagation();dist.textContent=t('loc_wait');showDist()};
   navigator.permissions?.query({name:'geolocation'}).then(r=>{if(r.state==='granted')showDist()}).catch(()=>{})}
 function route(){const m=/^#obj-(\d+)$/.exec(location.hash),o=m&&A.find(x=>x.id===+m[1]),b=document.body;
-if(o){$('#obj').innerHTML=pageHTML(o);$('#obj .bk').onclick=e=>{if(sy!=null){e.preventDefault();history.back()}};initC3($('#obj .c3'),o.id);initLoc($('#obj .loc'));bind($('#obj'));b.classList.add('pg');scrollTo({top:0,behavior:'instant'});document.title=unesc(`${titleOf(o)}, ${o.district}, ${cityName(o.city)} — ${fmt(o.price)} ${t('sum')}`);MD.content=o.desc;ld(o)}
+if(m&&!o){
+  const notice=feedState==='ready'?`<p role="status">${t('feed_missing')}</p>`:feedNotice(false);
+  $('#obj').innerHTML=`<a class="bk" href="#catalog">${t('back_catalog')}</a><div class="feed-notice">${notice}</div>`;
+  b.classList.add('pg');document.title=T0;MD.content=D0;ld();scrollTo({top:0,behavior:'instant'});return;
+}
+if(o){$('#obj').innerHTML=pageHTML(o);$('#obj .bk').onclick=e=>{if(sy!=null){e.preventDefault();history.back()}};initC3($('#obj .c3'),o.id);initLoc($('#obj .loc'));bind($('#obj'));b.classList.add('pg');scrollTo({top:0,behavior:'instant'});document.title=unesc(`${titleOf(o)}, ${o.district}, ${cityName(o.city)} — ${fmt(o.price)} ${t('sum')}`);MD.content=o.desc;ld(isSaved(o)?null:o)}
 else if(b.classList.contains('pg')){b.classList.remove('pg');document.title=T0;MD.content=D0;ld();sy!=null?scrollTo({top:sy,behavior:'instant'}):$('#catalog').scrollIntoView()}}
 function setCity(c){city=c;try{localStorage.setItem('city',c)}catch(_){}
 const configured=HERO[c]||[];const h=configured.some(Boolean)?configured:null;
@@ -241,7 +278,18 @@ fillDist();drawDirs();draw();heroVideo()}
 $$('#cu button').forEach(b=>{b.textContent=cityName(b.dataset.c)});
 const cs=$('#cs'),cbn=$('#cb'),cu=$('#cu'),cls=()=>{cu.hidden=true;cs.classList.remove('open');cbn.setAttribute('aria-expanded','false')};
 cbn.onclick=()=>{const o=cu.hidden;cu.hidden=!o;cs.classList.toggle('open',o);cbn.setAttribute('aria-expanded',String(o))};
-cu.onclick=e=>{const b=e.target.closest('button');if(b){setCity(b.dataset.c);cls()}};
+// При переключении города меняется высота видео над разделами.
+cu.onclick=e=>{
+  const button=e.target.closest('button');
+  if(!button)return;
+  const anchor=[...document.querySelectorAll('.wrap > section,footer')]
+    .find(section=>section.getBoundingClientRect().bottom>hd.offsetHeight);
+  const top=anchor?.getBoundingClientRect().top;
+  setCity(button.dataset.c);
+  cls();
+  cbn.focus({preventScroll:true});
+  if(anchor&&top<=hd.offsetHeight+1)scrollBy({top:anchor.getBoundingClientRect().top-top,behavior:'instant'});
+};
 document.addEventListener('click',e=>{if(!cs.contains(e.target))cls()});addEventListener('keydown',e=>{if(e.key==='Escape')cls()});addEventListener('hashchange',route);
 /* header, burger, scroll-spy */
 const hd=$('#hd'),bgr=$('#bgr');
@@ -265,22 +313,65 @@ async function apiGet(path){
   try{const r=await fetch(`${API_BASE}${path}`,{cache:'no-store',signal:ctrl.signal});if(!r.ok)throw new Error(`API HTTP ${r.status}`);return await r.json()}
   finally{clearTimeout(timer)}
 }
-/* Бесплатный сервер бота засыпает: пока он просыпается, показываем объявления, сохранённые с прошлого визита. */
-const BOT_CACHE='rent_bot_listings_v1';
-function cachedBot(){try{const c=JSON.parse(localStorage.getItem(BOT_CACHE)||'null');return c&&Date.now()-c.t<14*864e5&&Array.isArray(c.items)?c.items:null}catch(_){return null}}
-function applyBotListings(items,initial){if(!Array.isArray(items))return;
-  A=[...items.map(fromBot),...A.filter(item=>item.source!=='telegram_bot'&&item.source!=='bot')];
-  if(initial)return;const d=F.dist;fillDist();if(d){F.dist=d;$('#flt [name=dist]').value=d}drawDirs();draw();route()}
-var botLoading=false;
+// Сохраняем только корректные ответы. Даже недавняя копия не подтверждает доступность объекта.
+const BOT_CACHE='rent_bot_listings_v1',MAX_AGE=24*60*60*1000;
+let fetching=false,expiryTimer;
+function parseListings(payload){
+  const items=Array.isArray(payload)?payload:payload?.items;
+  if(!Array.isArray(items)||items.some(o=>!o||!Number.isSafeInteger(+o.id)||+o.id<=0||
+    typeof o.city!=='string'||!o.city.trim()||(o.photos!=null&&!Array.isArray(o.photos))||
+    (o.features!=null&&!Array.isArray(o.features))))throw new Error('Invalid listings response');
+  return items.map(fromBot);
+}
+function replaceBotItems(items){
+  A=[...items,...A.filter(o=>o.source!=='telegram_bot'&&o.source!=='bot')];
+}
+function refreshCatalog(){
+  const district=F.dist;
+  fillDist();
+  const select=$('#flt [name=dist]');
+  if(district&&Array.from(select.options).some(o=>o.value===district))F.dist=select.value=district;
+  drawDirs();draw();route();
+}
+function discardCache(){
+  try{localStorage.removeItem(BOT_CACHE)}catch(_){}
+}
+function readCache(){
+  replaceBotItems([]);
+  try{
+    const cached=JSON.parse(localStorage.getItem(BOT_CACHE)||'null');
+    if(!cached)return;
+    const age=Date.now()-cached.t;
+    if(!Number.isFinite(cached.t)||age<0||age>=MAX_AGE)return discardCache();
+    const items=parseListings(cached.items);
+    if(!items.length)return;
+    replaceBotItems(items);
+    savedAt=cached.t;
+    expiryTimer=setTimeout(()=>{
+      savedAt=0;replaceBotItems([]);refreshCatalog();
+    },MAX_AGE-age);
+  }catch(_){discardCache()}
+}
 async function loadBotListings(){
-  if(!API_ENABLED)return;
-  botLoading=true;if(!$('#gal .lc'))draw();
+  if(!API_ENABLED||fetching)return;
+  fetching=true;
+  if(feedState!=='loading'){
+    feedState='loading';drawDirs();draw();route();
+  }
   try{
     const payload=await apiGet('/api/listings');
-    const items=Array.isArray(payload)?payload:Array.isArray(payload.items)?payload.items:[];
-    try{localStorage.setItem(BOT_CACHE,JSON.stringify({t:Date.now(),items}))}catch(_){}
-    botLoading=false;applyBotListings(items);
-  }catch(error){botLoading=false;draw();console.warn('RENT UZBEKISTAN API is unavailable; the static catalogue remains active.',error)}
+    const items=parseListings(payload);
+    clearTimeout(expiryTimer);
+    savedAt=0;
+    replaceBotItems(items);
+    feedState='ready';
+    try{localStorage.setItem(BOT_CACHE,JSON.stringify({t:Date.now(),items:Array.isArray(payload)?payload:payload.items}))}
+    catch(_){discardCache()}
+  }catch(error){
+    feedState='error';
+    console.warn('Could not refresh listings',error);
+  }finally{fetching=false}
+  refreshCatalog();
 }
 async function loadBotAds(){
   if(!API_ENABLED)return;
@@ -336,6 +427,6 @@ const okCity=c=>CT[c]&&ACTIVE.includes(c);
 let sv=null;try{sv=localStorage.getItem('city')}catch(_){}
 /* Ссылка из бота: ?city=Ташкент&deal=sale — открыть сразу нужный город и тип сделки. */
 const QS=new URLSearchParams(location.search),qCity=QS.get('city');if(QS.get('deal')==='sale')dl='Приобрести';else if(QS.get('deal')==='daily')dl='Посуточно';
-applyBotListings(cachedBot(),true);
+if(API_ENABLED)readCache();
 setCity(okCity(qCity)?qCity:okCity(sv)?sv:ACTIVE[0]);route();
 loadBotListings();loadBotAds();

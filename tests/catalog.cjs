@@ -1,0 +1,143 @@
+// Integration tests. All HTTP requests stay inside the browser test harness.
+// Run with Node and Playwright, e.g. CHROMIUM_PATH=/usr/bin/chromium node tests/catalog.cjs
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const base = path.resolve(__dirname,'..');
+const photo = {id:1, city:'Алмалык',district:'Ойдин',cat:'flat',kind:'apartment',rooms:2,
+  term:'На месяц',price:4200000,unit:'мес',area:62,status:'free',title:'Тест',desc:'Проверка интерфейса',
+  phone:'+998 00 000 00 00',photos:[],features:[]};
+const objects=[photo,{...photo,id:2,city:'Ташкент',district:'Чиланзар'},
+  {...photo,id:3,city:'Ташкент',district:'Юнусабад',term:'Продажа',unit:'',price:900000000},
+  {...photo,id:4,city:'Алмалык',district:'Радуга',kind:'house',cat:'house',term:'Посуточно',unit:'сутки',price:300000}];
+const cacheKey='rent_bot_listings_v1';
+const root='https://catalog.invalid/';
+const localAssets=process.env.ASSET_DIR;
+const captures=process.env.SCREEN_DIR;
+const errors=[];
+let mode='failure',loads=0,videoRequests=0;
+async function session(browser,width=390,height=844,reduced=true){
+  const c=await browser.newContext({viewport:{width,height},locale:'ru-RU',timezoneId:'Asia/Tashkent',hasTouch:width<760,isMobile:width<760,reducedMotion:reduced?'reduce':'no-preference'});
+  await c.route('**/*',async r=>{
+    const u=new URL(r.request().url());
+    const file=u.pathname.slice(1)||'index.html';
+    const headers={'Access-Control-Allow-Origin':root.slice(0,-1)};
+    if(file==='api/ads')return r.fulfill({headers,json:[]});
+    if(file==='api/listings'){
+      loads++;
+      if(mode==='offline')return r.abort();
+      if(mode==='failure')return r.fulfill({status:503,body:'Service Suspended'});
+      if(mode==='slow')await new Promise(resolve=>setTimeout(resolve,650));
+      const json=mode==='invalid'?{error:'down'}:mode==='bad'?[null]:mode==='empty'?[]:mode==='array'?objects:{items:objects};
+      return r.fulfill({json,headers});
+    }
+    if(file.endsWith('.mp4'))videoRequests++;
+    if(u.origin===root.slice(0,-1)&&/^(?:index\.html|(?:js|data)\/[\w-]+\.js|css\/style\.css|assets\/[\w./-]+)$/.test(file)){
+      const loc=path.resolve(base,file);
+      if(loc.startsWith(base+path.sep)&&fs.existsSync(loc))return r.fulfill({path:loc});
+    }
+    if(localAssets){
+      const asset=path.join(localAssets,u.host==='fonts.googleapis.com'?'fonts.css':path.basename(file));
+      if(fs.existsSync(asset)&&fs.statSync(asset).isFile())return r.fulfill({path:asset,headers});
+    }
+    return r.abort();
+  });
+  const page=await c.newPage();
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(4500);
+  return page;
+}
+const go=async (p,url='#catalog')=>{
+  await p.goto(root+url,{waitUntil:'domcontentloaded'});
+  await p.waitForSelector('#gal[aria-busy=false]',{state:'attached'});
+  await p.evaluate(()=>document.fonts.ready);
+};
+const reload=async p=>{await p.reload({waitUntil:'domcontentloaded'});await p.waitForSelector('#gal[aria-busy=false]',{state:'attached'})};
+async function snap(p,name){
+  if(!captures)return;
+  await p.waitForTimeout(230);
+  await p.screenshot({path:path.resolve(captures,name+'.png')});
+}
+async function city(p,name){
+  await p.click('#cb');
+  await p.click('#cu [data-c="'+name+'"]');
+  await p.waitForTimeout(140);
+}
+async function first(b){
+  const p=await session(b);
+  await go(p);
+  assert.match(await p.innerText('#feedNotice'),/Не удалось/);
+  assert.equal(await p.innerText('#fc'),'');
+  assert.doesNotMatch(await p.innerText('#dirs'),/\(0\)/);
+  assert(!await p.isVisible('#gal .empty'));
+  await snap(p,'error');
+  mode='slow';
+  const before=loads;
+  await p.click('#feedNotice [data-retry]');
+  await p.waitForSelector('#gal[aria-busy=true]',{state:'attached'});
+  assert(!await p.isVisible('[data-retry]'));
+  await p.waitForSelector('.lc');
+  assert.equal(loads,before+1);
+  assert.equal(await p.locator('.lc').count(),2);
+  assert(!await p.isVisible('#feedNotice'));
+  for(mode of ['invalid','bad','offline']){
+    await reload(p);
+    assert.match(await p.innerText('#feedNotice'),/Сохранённая копия/);
+    assert.doesNotMatch(await p.innerText('#gal'),/Свободно/);
+    assert.equal(await p.locator('.lc').count(),2);
+  }
+  await snap(p,'cache');
+  await p.locator('.lc h3').first().click();
+  await p.waitForSelector('#obj .feed-notice');
+  assert.match(await p.innerText('#obj .feed-notice'),/Сохранённая/);
+  mode='empty';
+  await p.click('#obj [data-retry]');
+  await p.getByText('Объявление больше недоступно').waitFor();
+  await p.click('#obj .bk');
+  await p.waitForSelector('#gal .empty');
+  assert.match(await p.innerText('#gal'),/объявлений пока нет/);
+  assert.equal(await p.locator('.lc').count(),0);
+  mode='failure';
+  await p.evaluate(key=>{const cache=JSON.parse(localStorage.getItem(key));cache.t=Date.now()-86400001;cache.items=[{id:5,city:'Алмалык'}];localStorage.setItem(key,JSON.stringify(cache))},cacheKey);
+  await reload(p);
+  assert.equal(await p.locator('.lc').count(),0);
+  assert.equal(await p.evaluate(key=>localStorage.getItem(key),cacheKey),null);
+  await go(p,'?lang=uz#catalog');
+  assert.match(await p.innerText('#feedNotice'),/Qayta urinish/);
+  await snap(p,'error-uz');
+  mode='array';
+  await p.click('[data-retry]');
+  await p.waitForSelector('.lc');
+  await p.click('#fltToggle');
+  await p.fill('[name=q]','no match');
+  await p.click('#dtabs button:first-child');
+  await p.click('#tabs [data-k=house]');
+  await p.click('[data-clear]');
+  await p.waitForSelector('#tabs [data-k=all].on');
+  assert.equal(await p.locator('#dtabs .on').count(),0);
+  assert.equal(await p.locator('.lc').count(),2);
+  await p.context().close();
+  console.log('PASS 503, retry, loading, invalid responses, network loss, saved cards, expiry, empty result, RU/UZ, reset');
+  for(const [w,h] of [[1440,900],[1366,768]]){
+    const q=await session(b,w,h,false);
+    await go(q,'');
+    await q.click('.bt a[href="#catalog"]');
+    await q.waitForTimeout(1500);
+    for(const label of ['Ташкент','Алмалык']){
+      await city(q,label);
+      const top=(await q.locator('#catalog').boundingBox()).y;
+      assert(Math.abs(top-70)<4,'jump '+top);
+      assert.equal(await q.locator('.lc').count(),2);
+    }
+    await q.context().close();
+    console.log('PASS city switch in both directions at '+w);
+  }
+}
+(async()=>{
+  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
+  try{
+    await first(b);
+    assert.deepEqual(errors,[]);
+  }finally{await b.close()}
+})().catch(e=>{console.error(e,errors);process.exitCode=1});

@@ -11,6 +11,11 @@
 
 const I18N={
 ru:{
+  feed_error:'Не удалось загрузить объявления',feed_retry:'Повторить',feed_wait:'Загружаем объявления…',
+  feed_help:'Проверьте соединение или попробуйте ещё раз через несколько минут.',
+  feed_saved:'Сохранённая копия от {date} (Ташкент). Уточните цену и доступность у владельца.',
+  feed_partial:'Показана только доступная часть каталога.',feed_old:'Из архива',feed_missing:'Объявление больше недоступно',
+  feed_browse:'Перейти в каталог',feed_reset:'Сбросить всё',
   page_title:'RENT UZBEKISTAN — аренда и продажа недвижимости',
   page_desc:'RENT UZBEKISTAN — квартиры, дома, офисы, магазины и склады в аренду и на продажу в городах Узбекистана.',
   nav_aria:'Основное меню',nav_dir:'Направления',nav_cat:'Каталог',nav_owner:'Выставить объект',nav_contacts:'Контакты',nav_contact_btn:'Связаться',
@@ -66,6 +71,11 @@ ru:{
   t_apartment:'Квартира',t_apartment_n:'{n}-комнатная квартира',t_house:'Дом / участок',t_house_n:'Дом, {n} комн.',t_office:'Офис',t_shop:'Магазин / помещение',t_warehouse:'Склад / производство',t_object:'Объект'
 },
 uz:{
+  feed_error:'E’lonlarni yuklab bo‘lmadi',feed_retry:'Qayta urinish',feed_wait:'E’lonlar yuklanmoqda…',
+  feed_help:'Internet aloqasini tekshiring yoki bir necha daqiqadan keyin qayta urinib ko‘ring.',
+  feed_saved:'{date} da saqlangan nusxa (Toshkent vaqti). Narx va mavjudligini egasidan aniqlang.',
+  feed_partial:'Katalogning faqat mavjud qismi ko‘rsatilgan.',feed_old:'Arxivdan',feed_missing:'Bu e’lon endi mavjud emas',
+  feed_browse:'Katalogga o‘tish',feed_reset:'Hammasini tozalash',
   page_title:'RENT UZBEKISTAN — ko‘chmas mulk ijarasi va savdosi',
   page_desc:'RENT UZBEKISTAN — O‘zbekiston shaharlarida kvartiralar, hovlilar, ofislar, do‘konlar va omborlar ijarasi va savdosi.',
   nav_aria:'Asosiy menyu',nav_dir:'Yo‘nalishlar',nav_cat:'Katalog',nav_owner:'E’lon joylash',nav_contacts:'Aloqa',nav_contact_btn:'Bog‘lanish',
