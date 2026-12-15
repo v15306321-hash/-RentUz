@@ -11,10 +11,15 @@
 
 const I18N={
 ru:{
+  show_results:'Показать результаты',no_photo:'Фото пока нет',area_map:'Район на карте',
+  area_hint:'Точный адрес уточните у владельца.',f_negative:'Значение не может быть отрицательным.',
+  price_range:'Цена «от» больше цены «до». Поменяйте значения местами.',
+  area_range:'Минимальная площадь больше максимальной. Поменяйте значения местами.',
+  remove_fav:'Убрать из избранного: {t}',safe_short:'Не переводите деньги до осмотра и проверки документов.',
   feed_error:'Не удалось загрузить объявления',feed_retry:'Повторить',feed_wait:'Загружаем объявления…',
   feed_help:'Проверьте соединение или попробуйте ещё раз через несколько минут.',
   feed_saved:'Сохранённая копия от {date} (Ташкент). Уточните цену и доступность у владельца.',
-  feed_partial:'Показана только доступная часть каталога.',feed_old:'Из архива',feed_missing:'Объявление больше недоступно',
+  feed_partial:'Показана только доступная часть каталога.',feed_old:'Из копии',feed_missing:'Объявление больше недоступно',
   feed_browse:'Перейти в каталог',feed_reset:'Сбросить всё',
   page_title:'RENT UZBEKISTAN — аренда и продажа недвижимости',
   page_desc:'RENT UZBEKISTAN — квартиры, дома, офисы, магазины и склады в аренду и на продажу в городах Узбекистана.',
@@ -27,7 +32,7 @@ ru:{
   cat_title:'Каталог объектов',cat_text:'Нажмите на объект, чтобы открыть страницу с фотографиями, описанием и контактами владельца.',
   flt_aria:'Поиск объектов',flt_toggle:'Фильтры',f_search:'Поиск',f_search_ph:'Название или описание',f_dist:'Район',f_pmin:'Цена от, сум',f_pmax:'Цена до, сум',
   f_amin:'Площадь от, м²',f_amax:'Площадь до, м²',f_rooms:'Комнаты',f_any_rooms:'Любые',f_rooms4:'4 и больше',f_status:'Статус',f_any:'Любой',
-  f_sort:'Сортировка',f_sort_def:'По умолчанию',f_sort_p:'Сначала дешевле',f_sort_d:'Сначала дороже',f_sort_a:'Сначала просторнее',f_fav:'Избранное',f_reset:'Сбросить',
+  f_sort:'Сортировка',f_sort_def:'По умолчанию',f_sort_p:'Сначала дешевле',f_sort_d:'Сначала дороже',f_sort_a:'Сначала просторнее',f_fav:'Избранное',f_reset:'Сбросить всё',
   all_districts:'Все районы',found:'Найдено: {n}',
   cat_note:'Список обновляется каждый день. Не нашли подходящее — загляните позже или напишите нам в Telegram.',
   no_match:'По этим фильтрам объектов нет. Измените условия поиска.',
@@ -71,10 +76,15 @@ ru:{
   t_apartment:'Квартира',t_apartment_n:'{n}-комнатная квартира',t_house:'Дом / участок',t_house_n:'Дом, {n} комн.',t_office:'Офис',t_shop:'Магазин / помещение',t_warehouse:'Склад / производство',t_object:'Объект'
 },
 uz:{
+  show_results:'Natijalarni ko‘rsatish',no_photo:'Hozircha rasm yo‘q',area_map:'Hudud xaritada',
+  area_hint:'Aniq manzilni egasidan so‘rang.',f_negative:'Qiymat manfiy bo‘lishi mumkin emas.',
+  price_range:'Eng past narx eng yuqori narxdan katta. Qiymatlarni almashtiring.',
+  area_range:'Eng kichik maydon eng katta maydondan katta. Qiymatlarni almashtiring.',
+  remove_fav:'Sevimlilardan olib tashlash: {t}',safe_short:'Obyekt va hujjatlarni tekshirmasdan pul o‘tkazmang.',
   feed_error:'E’lonlarni yuklab bo‘lmadi',feed_retry:'Qayta urinish',feed_wait:'E’lonlar yuklanmoqda…',
   feed_help:'Internet aloqasini tekshiring yoki bir necha daqiqadan keyin qayta urinib ko‘ring.',
   feed_saved:'{date} da saqlangan nusxa (Toshkent vaqti). Narx va mavjudligini egasidan aniqlang.',
-  feed_partial:'Katalogning faqat mavjud qismi ko‘rsatilgan.',feed_old:'Arxivdan',feed_missing:'Bu e’lon endi mavjud emas',
+  feed_partial:'Katalogning faqat mavjud qismi ko‘rsatilgan.',feed_old:'Nusxadan',feed_missing:'Bu e’lon endi mavjud emas',
   feed_browse:'Katalogga o‘tish',feed_reset:'Hammasini tozalash',
   page_title:'RENT UZBEKISTAN — ko‘chmas mulk ijarasi va savdosi',
   page_desc:'RENT UZBEKISTAN — O‘zbekiston shaharlarida kvartiralar, hovlilar, ofislar, do‘konlar va omborlar ijarasi va savdosi.',
@@ -87,7 +97,7 @@ uz:{
   cat_title:'Obyektlar katalogi',cat_text:'Rasmlar, tavsif va egasining kontaktlarini ko‘rish uchun obyektni bosing.',
   flt_aria:'Obyektlarni qidirish',flt_toggle:'Filtrlar',f_search:'Qidiruv',f_search_ph:'Nomi yoki tavsifi',f_dist:'Tuman',f_pmin:'Narx (dan), so‘m',f_pmax:'Narx (gacha), so‘m',
   f_amin:'Maydon (dan), m²',f_amax:'Maydon (gacha), m²',f_rooms:'Xonalar',f_any_rooms:'Har qanday',f_rooms4:'4 va undan ko‘p',f_status:'Holati',f_any:'Har qanday',
-  f_sort:'Saralash',f_sort_def:'Standart',f_sort_p:'Avval arzonlari',f_sort_d:'Avval qimmatlari',f_sort_a:'Avval kengroqlari',f_fav:'Sevimlilar',f_reset:'Tozalash',
+  f_sort:'Saralash',f_sort_def:'Standart',f_sort_p:'Avval arzonlari',f_sort_d:'Avval qimmatlari',f_sort_a:'Avval kengroqlari',f_fav:'Sevimlilar',f_reset:'Hammasini tozalash',
   all_districts:'Barcha tumanlar',found:'Topildi: {n}',
   cat_note:'Ro‘yxat har kuni yangilanadi. Mosini topmadingizmi — keyinroq qarang yoki bizga Telegram orqali yozing.',
   no_match:'Bu filtrlar bo‘yicha obyektlar yo‘q. Qidiruv shartlarini o‘zgartiring.',
@@ -139,8 +149,6 @@ const I18N_CAT_UZ={
   house:{t:'Hovli va dachalar',d:'Oila yoki dam olish uchun hovlili xususiy uylar va dachalar.',s:['Uchastkali uylar','Bog‘li dachalar','Mavsumiy va yil bo‘yi']},
   office:{t:'Ofislar',d:'Biznes-markazlar va yangi binolardagi kabinetlar va open space.',s:['20 m² dan','Open space','Avtoturargohli']},
   shop:{t:'Do‘kon va omborlar',d:'Birinchi qatordagi savdo joylari, kafe va omborlar uchun.',s:['Birinchi qator','Kafe va xizmatlar uchun','Pandusli omborlar']}};
-const I18N_NEAR_UZ={flat:['Maktab','Bolalar bog‘chasi','Shifoxona','Do‘kon','Bozor'],house:['Maktab','Bolalar bog‘chasi','Shifoxona','Do‘kon','Bozor'],office:['Bank va kafelar','Jamoat transporti bekati','Avtoturargoh','Do‘konlar','Biznes-markazlar'],shop:['Odamlar oqimi yuqori','Jamoat transporti bekati','Avtoturargoh','Bozor','Yaqinda bank']};
-
 function t(key,vars){const d=I18N[window.LANG]||I18N.ru;let s=d[key]??I18N.ru[key]??key;if(vars)for(const k in vars)s=s.split('{'+k+'}').join(vars[k]);return s}
 const cityName=c=>window.LANG==='uz'?(I18N_CITY_UZ[c]||c):c;
 const regionName=r=>window.LANG==='uz'?(I18N_REGION_UZ[r]||r):r;
@@ -164,7 +172,9 @@ function setLang(l){
   /* Язык передаётся в адресе (?lang=uz): смена параметра всегда перезагружает страницу,
      даже если в адресе есть #якорь (раньше из-за #directions перезагрузки не было). */
   const u=new URL(location.href);u.searchParams.set('lang',l);
-  if(u.href===location.href)location.reload();else location.assign(u.href);
+  if(l===window.LANG)return;
+  document.dispatchEvent(new CustomEvent('languagechangebefore',{detail:u}));
+  location.assign(u.href);
 }
 document.addEventListener('click',e=>{const b=e.target.closest('.lng button');if(b){e.preventDefault();setLang(b.dataset.lang)}});
 applyI18n();

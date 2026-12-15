@@ -8,8 +8,9 @@ const base = path.resolve(__dirname,'..');
 const photo = {id:1, city:'Алмалык',district:'Ойдин',cat:'flat',kind:'apartment',rooms:2,
   term:'На месяц',price:4200000,unit:'мес',area:62,status:'free',title:'Тест',desc:'Проверка интерфейса',
   phone:'+998 00 000 00 00',photos:[],features:[]};
-const objects=[photo,{...photo,id:2,city:'Ташкент',district:'Чиланзар'},
-  {...photo,id:3,city:'Ташкент',district:'Юнусабад',term:'Продажа',unit:'',price:900000000},
+function rootUrl(file){return 'https://catalog.invalid/assets/img/'+file+'.jpg'}
+const objects=[{...photo,photos:[rootUrl('2ebe49ee'),rootUrl('2bfb3551')]},{...photo,id:2,city:'Ташкент',district:'Чиланзар'},
+  {...photo,id:3,city:'Ташкент',district:'Юнусабадский',term:'Продажа',unit:'',price:900000000},
   {...photo,id:4,city:'Алмалык',district:'Радуга',kind:'house',cat:'house',term:'Посуточно',unit:'сутки',price:300000}];
 const cacheKey='rent_bot_listings_v1';
 const root='https://catalog.invalid/';
@@ -134,10 +135,75 @@ async function first(b){
     console.log('PASS city switch in both directions at '+w);
   }
 }
+async function second(b){
+  mode='ok';
+  const p=await session(b);
+  await go(p,'?city=Алмалык#catalog');
+  await p.click('#bgr');
+  await p.click('#cb');
+  assert(!await p.isVisible('#lk'));
+  await p.click('#cu [data-c=Ташкент]');
+  await p.click('#bgr');
+  await p.keyboard.press('Escape');
+  assert(!await p.isVisible('#lk'));
+  await p.click('#fltToggle');
+  const field=k=>p.locator('#flt [name="'+k+'"]');
+  for(const prefix of ['p','a']){
+    await field(prefix+'min').fill('70');
+    await field(prefix+'max').fill('30');
+    assert(await p.isVisible('#rangeError'));
+    assert.equal(await field(prefix+'min').getAttribute('aria-invalid'),'true');
+    assert(!await p.isVisible('#gal .empty'));
+    await field(prefix+'max').fill('');
+    await field(prefix+'min').fill('');
+    assert(!await p.isVisible('#rangeError'));
+  }
+  await field('dist').selectOption('Юнусабад');
+  await field('q').fill('Yunusobod');
+  await p.click('#tabs [data-k=flat]');
+  await p.click('#dtabs [data-d="Приобрести"]');
+  assert.equal(await p.locator('.lc').count(),1);
+  await Promise.all([p.waitForURL('**/*lang=uz*'),p.click('[data-lang=uz]')]);
+  await p.waitForSelector('.lc');
+  assert.equal(await field('q').inputValue(),'Yunusobod');
+  assert.equal(await field('dist').inputValue(),'Юнусабад');
+  assert.equal(await p.innerText('[name=dist] option:checked'),'Yunusobod');
+  assert.equal(await p.innerText('#cv'),'Toshkent');
+  assert.equal(await p.innerText('#tabs .on'),'Kvartiralar');
+  assert.equal(await p.innerText('#dtabs .on'),'Sotib olish');
+  await p.click('#flt .show-results');
+  assert(!await p.isVisible('#flt'));
+  await p.locator('.lc h3 a').focus();
+  await p.keyboard.press('Enter');
+  await p.waitForSelector('#obj .sd');
+  assert(!await p.isVisible('#obj .loc-me'));
+  assert(!await p.isVisible('#obj .c3'));
+  assert(await p.isVisible('#obj .no-photo'));
+  assert(!await p.isVisible('#obj .pl'));
+  assert((await p.locator('.sd .pc').boundingBox()).y<844);
+  await p.click('#obj [data-f]');
+  assert.equal(await p.locator('#obj [data-f]').getAttribute('aria-pressed'),'true');
+  await p.click('.bk');
+  await p.waitForSelector('.lc');
+  assert.equal(await p.locator('.lc [data-f]').getAttribute('aria-pressed'),'true');
+  await p.context().close();
+  const q=await session(b);
+  await go(q);
+  await q.locator('.lc h3 a').first().click();
+  await q.waitForSelector('#obj .c3');
+  assert((await q.locator('.sd .pc').boundingBox()).y<844);
+  await snap(q,'detail');
+  await q.click('.c3-next');
+  assert.equal(await q.innerText('.c3-count'),'2 / 2');
+  await q.context().close();
+  console.log('PASS menus, validation, district aliases, RU→UZ, keyboard, photos, price, favorites');
+}
+
 (async()=>{
   const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   try{
     await first(b);
+    await second(b);
     assert.deepEqual(errors,[]);
   }finally{await b.close()}
 })().catch(e=>{console.error(e,errors);process.exitCode=1});

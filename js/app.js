@@ -88,9 +88,6 @@ const CT={'Алмалык':{p:'в Алмалыке',f:1,d:['Радуга','Ой�
 'Коканд':{p:'в Коканде',f:1,d:['Гиштли Масжид','Вакф Чорсу','Тугонбоши','Янги Чорсу','Каландархона','Ёр Бозори','Чархини Куприги','Исфара Гузари','Каймокли Гузар','Мисгарлик','Дегрезлик','Нонвойлик Гузари','Шайхон','Гишткуприк','Галчасой','Темирйули','Чорчинор','Исломабад','Кушчинор','Алишер Навои','Ок Олтин','Нурафшон','Навбахор','Истиклол','Навруз','Дустлик','Бунёдкор','Олтин Водий','Мукимий']}};
 /* ↓ Контакты владельца по умолчанию; для отдельного объекта можно добавить 13-й элемент {n:'Имя',ph:'+998…',tg:'https://t.me/…'} */
 const OWN={n:'Владелец объекта',ph:''};
-const NEAR={flat:['Школа','Детский сад','Больница','Магазин','Рынок'],house:['Школа','Детский сад','Больница','Магазин','Рынок'],office:['Банки и кафе','Остановка транспорта','Парковка','Магазины','Бизнес-центры'],shop:['Высокая проходимость','Остановка транспорта','Парковка','Рынок','Банк рядом']};
-if(window.LANG==='uz')Object.assign(NEAR,I18N_NEAR_UZ);
-const SLOTS={flat:['Гостиная','Спальня','Кухня','Санузел','Балкон','Вид из окна'],house:['Гостиная','Спальня','Кухня','Санузел','Двор','Терраса'],office:['Рабочая зона','Переговорная','Кухня','Санузел','Вход','Парковка'],shop:['Торговый зал','Витрина','Подсобка','Санузел','Вход','Парковка']};
 /* ===== v2: данные, поиск, избранное, статусы, галерея ===== */
 const ST={free:t('st_free'),rented:t('st_rented')},stl=o=>isSaved(o)?t('feed_old'):(ST[o.status]||ST.free);
 /* Объявления: data/listings.js + Telegram-бот (API). Черновики из админки видны только в браузере администратора. */
@@ -128,10 +125,100 @@ function feedNotice(saved,partial=false){
 }
 const drawDirs=()=>{$('#dirs').innerHTML=CAT.map(c=>{const n=A.filter(x=>x.cat===c.k&&x.city===city).length;return`<div class="dc" data-go="${c.k}" tabindex="0" role="button" style="--im:url(${IMG[c.k]})"><h3>${c.t}</h3><p>${c.d}</p><ul>${c.s.map(x=>`<li>${x}</li>`).join('')}</ul><span>${feedState==='ready'?t('view_objects',{n}):t('feed_browse')}</span></div>`}).join('')};
 const DL=['Посуточно','На месяц','Приобрести'],DLK={'Посуточно':'tab_daily','На месяц':'tab_month','Приобрести':'tab_sale'},DM={'Посуточно':'Посуточно','На месяц':'На месяц','Приобрести':'Продажа'};
-const rows=()=>{const q=F.q.trim().toLowerCase();return A.filter(o=>o.city===city&&(cur==='all'||o.cat===cur)&&(!dl||o.term===DM[dl])&&(!F.dist||o.district===F.dist)&&(!F.pmin||o.price>=+F.pmin)&&(!F.pmax||o.price<=+F.pmax)&&(!F.amin||o.area>=+F.amin)&&(!F.amax||o.area<=+F.amax)&&(!F.rooms||(F.rooms==='4'?o.rooms>=4:o.rooms===+F.rooms))&&(!F.st||o.status===F.st)&&(!F.fav||FAV.includes(o.id))&&(!q||`${o.title} ${titleOf(o)} ${o.district} ${o.desc}`.toLowerCase().includes(q)))};
-const card=o=>{const f=FAV.includes(o.id),s=o.status||'free';return`<article class="lc s-${s}" data-i="${o.id}"><div class="pw"><button type="button" class="ph" data-g="${o.id}" aria-label="${t('see_photos',{t:titleOf(o)})}" style="background-image:url('${o.photos[0]||IMG[o.cat]}')"></button><span class="bd st-${s}">${stl(o)}</span><span class="cn2">${t('photos_n',{n:o.photos.length||1})}</span><button type="button" class="hr${f?' on':''}" data-f="${o.id}" aria-label="${t('add_fav',{t:titleOf(o)})}">♥</button></div><div class="cb"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em></div><h3>${titleOf(o)}</h3><div class="dd">${o.district}</div><div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div><div class="sp"><span>${o.area} ${t('m2')}</span><span>${o.rooms?t('rooms_n',{n:o.rooms}):floorOf(o)}</span></div>${s==='rented'||!o.phone?'':`<a class="cl2" href="${tel(o.phone)}">${t('call')}</a>`}</div></article>`};
+// Названия из RentUz/bot/data/locations.json и короткие названия из старых объявлений.
+const districtAliases=new Map(Object.entries({
+  "Бектемирский": "Бектемир",
+  "Мирабадский": "Мирабад",
+  "Мирзо-Улугбекский": "Мирзо-Улугбек",
+  "Сергелийский": "Сергели",
+  "Алмазарский": "Алмазар",
+  "Учтепинский": "Учтепа",
+  "Чиланзарский": "Чиланзар",
+  "Шайхантахурский": "Шайхантахур",
+  "Юнусабадский": "Юнусабад",
+  "Яккасарайский": "Яккасарай",
+  "Яшнабадский": "Яшнабад",
+  "Янгихаётский": "Янгихаят",
+  "Нижняя терраса": "Нижняя Терраса",
+  "Хим. Городок": "Хим.городок",
+  "Депо": "Намуна (Депо)"
+}));
+const districtUZ=new Map(Object.entries({
+  "Ойдин": "Oydin",
+  "Радуга": "Raduga",
+  "Телеграф": "Telegraf",
+  "Космос": "Kosmos",
+  "ГорГаз": "GorGaz",
+  "5/1": "5/1",
+  "5/2": "5/2",
+  "5/3": "5/3",
+  "67-квартал": "67-kvartal",
+  "Чехово": "Chexovo",
+  "Гагарино": "Gagarino",
+  "Старый базар": "Eski bozor",
+  "Шанхай": "Shanxay",
+  "Навруз": "Navro‘z",
+  "Интернат": "Internat",
+  "ДСК": "DSK",
+  "Депо": "Depo",
+  "Нижняя Терраса": "Quyi terrasa",
+  "Хим.городок": "Kimyogarlar shaharchasi",
+  "Намуна (Депо)": "Namuna (Depo)",
+  "Бектемир": "Bektemir",
+  "Мирабад": "Mirobod",
+  "Мирзо-Улугбек": "Mirzo Ulug‘bek",
+  "Сергели": "Sergeli",
+  "Алмазар": "Olmazor",
+  "Учтепа": "Uchtepa",
+  "Чиланзар": "Chilonzor",
+  "Шайхантахур": "Shayxontohur",
+  "Юнусабад": "Yunusobod",
+  "Яккасарай": "Yakkasaroy",
+  "Яшнабад": "Yashnobod",
+  "Янгихаят": "Yangihayot"
+}));
+const districtKey=name=>districtAliases.get(name)||name||'';
+const districtLabel=name=>window.LANG==='uz'?(districtUZ.get(districtKey(name))||name):districtKey(name);
+const normalized=value=>value.toLowerCase().replace(/[‘’ʼ`]/g,"'");
+const rows=()=>{const q=normalized(F.q.trim());return A.filter(o=>o.city===city&&(cur==='all'||o.cat===cur)&&(!dl||o.term===DM[dl])&&(!F.dist||districtKey(o.district)===F.dist)&&(!F.pmin||o.price>=+F.pmin)&&(!F.pmax||o.price<=+F.pmax)&&(!F.amin||o.area>=+F.amin)&&(!F.amax||o.area<=+F.amax)&&(!F.rooms||(F.rooms==='4'?o.rooms>=4:o.rooms===+F.rooms))&&(!F.st||o.status===F.st)&&(!F.fav||FAV.includes(o.id))&&(!q||normalized(`${o.title} ${titleOf(o)} ${o.district} ${districtUZ.get(districtKey(o.district))||''} ${o.desc}`).includes(q)))};
+function favoriteLabel(o){
+  return t(FAV.includes(o.id)?'remove_fav':'add_fav',{t:titleOf(o)});
+}
+function card(o){
+  const f=FAV.includes(o.id),status=o.status||'free',title=titleOf(o);
+  const cover=o.photos.length?`<button type="button" class="ph" data-g="${o.id}" aria-label="${t('see_photos',{t:title})}">
+    <img loading="lazy" src="${o.photos[0]}" alt=""></button>
+    <span class="cn2">${t('photos_n',{n:o.photos.length})}</span>`:`<div class="ph no-photo">${t('no_photo')}</div>`;
+  return `<article class="lc s-${status}" data-i="${o.id}"><div class="pw">${cover}
+    <span class="bd st-${isSaved(o)?'saved':status}">${stl(o)}</span>
+    <button type="button" class="hr${f?' on':''}" data-f="${o.id}" aria-pressed="${f}" aria-label="${favoriteLabel(o)}">♥</button>
+    </div><div class="cb"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em></div>
+    <h3><a href="#obj-${o.id}">${title}</a></h3><div class="dd">${districtLabel(o.district)||cityName(o.city)}</div>
+    <div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div>
+    <div class="sp"><span>${o.area} ${t('m2')}</span><span>${o.rooms?t('rooms_n',{n:o.rooms}):floorOf(o)}</span></div>
+    ${status==='rented'||!o.phone?'':`<a class="cl2" href="${tel(o.phone)}">${t('call')}</a>`}</div></article>`;
+}
+function rangeValid(){
+  const form=$('#flt'),errors=[];
+  for(const [lo,hi,key] of [['pmin','pmax','price_range'],['amin','amax','area_range']]){
+    const low=form.elements[lo],high=form.elements[hi];
+    const negative=low.valueAsNumber<0||high.valueAsNumber<0;
+    const message=negative?t('f_negative'):low.valueAsNumber>high.valueAsNumber?t(key):'';
+    if(message)errors.push(message);
+    for(const field of [low,high]){
+      field.setCustomValidity(message);
+      field.setAttribute('aria-invalid',String(!!message));
+      if(message)field.setAttribute('aria-describedby','rangeError');
+      else field.removeAttribute('aria-describedby');
+    }
+  }
+  const alert=$('#rangeError');
+  alert.hidden=!errors.length;
+  alert.textContent=[...new Set(errors)].join(' ');
+  return !errors.length;
+}
 function draw(){$('#dtabs').innerHTML=DL.map(d=>`<button data-d="${d}" class="${d===dl?'on':''}">${t(DLK[d])}</button>`).join('');$('#tabs').innerHTML=[['all',t('all')],...CAT.map(c=>[c.k,c.t])].map(([k,t])=>`<button data-k="${k}" class="${k===cur?'on':''}">${t}</button>`).join('');
-const r=rows(),s=F.sort;if(s)r.sort((a,b)=>s==='p'?a.price-b.price:s==='d'?b.price-a.price:b.area-a.area);
+const valid=rangeValid(),r=valid?rows():[],s=F.sort;if(s)r.sort((a,b)=>s==='p'?a.price-b.price:s==='d'?b.price-a.price:b.area-a.area);
 $('#fn').textContent=FAV.length;$('#fv').classList.toggle('on',F.fav);const hasCity=A.some(o=>o.city===city);
   const ready=feedState==='ready',notice=$('#feedNotice');
   notice.hidden=ready;
@@ -141,18 +228,31 @@ $('#fn').textContent=FAV.length;$('#fv').classList.toggle('on',F.fav);const hasC
   }else notice.replaceChildren();
   $('#catalog .hdg p').hidden=!ready||!hasCity;
   $('#catalog [data-i18n=cat_note]').hidden=!ready||!hasCity;
-  $('#fc').textContent=ready?t('found',{n:r.length}):'';
+  $('#fc').textContent=ready&&valid?t('found',{n:r.length}):'';
   $('#gal').setAttribute('aria-busy',String(feedState==='loading'));
   updFltCount();
   let html=r.map(card).join('');
-  if(!r.length&&hasCity)html=`<div class="empty"><p>${t('no_match')}</p><button type="button" data-clear class="btn">${t('feed_reset')}</button></div>`;
-  if(!hasCity&&ready)html=`<div class="empty"><b>${t('empty_title',{city:cityName(city)})}</b><p>${t('empty_text')}</p><a class="btn" href="${OWNER_BOT}?start=list" target="_blank" rel="noopener">${t('empty_btn')}</a></div>`;
+  if(valid&&!r.length&&hasCity)html=`<div class="empty"><p>${t('no_match')}</p><button type="button" data-clear class="btn">${t('feed_reset')}</button></div>`;
+  if(valid&&!hasCity&&ready)html=`<div class="empty"><b>${t('empty_title',{city:cityName(city)})}</b><p>${t('empty_text')}</p><a class="btn" href="${OWNER_BOT}?start=list" target="_blank" rel="noopener">${t('empty_btn')}</a></div>`;
   $('#gal').innerHTML=html;
 }
 const sel=k=>{cur=k;draw()};
-const fillDist=()=>{const available=[...new Set([...CT[city].d,...A.filter(x=>x.city===city).map(x=>x.district).filter(Boolean)])];$('#flt [name=dist]').innerHTML=`<option value="">${t('all_districts')}</option>`+available.map(x=>`<option>${x}</option>`).join('');F.dist=''};
+function fillDist(){
+  const names=new Set([...CT[city].d,...A.filter(o=>o.city===city).map(o=>districtKey(o.district)).filter(Boolean)]);
+  const select=$('#flt [name=dist]');
+  select.replaceChildren(new Option(t('all_districts'),''),...[...names].map(x=>new Option(unesc(districtLabel(x)),unesc(x))));
+  F.dist='';
+}
 $('#flt').oninput=e=>{if(e.target.name){F[e.target.name]=e.target.value;draw()}};
-$('#flt').onsubmit=e=>e.preventDefault();
+$('#flt').onsubmit=e=>{
+  e.preventDefault();
+  if(!rangeValid())return;
+  if(fltT.offsetWidth&&fltF.classList.contains('open'))fltT.click();
+  const target=$('#feedNotice').hidden?$('#gal'):$('#feedNotice');
+  target.setAttribute('tabindex','-1');
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'start'});
+};
 $('#flt').onreset=()=>setTimeout(()=>{F=F0();cur='all';dl='';draw()});
 document.addEventListener('click',event=>{
   if(event.target.closest('[data-retry]'))loadBotListings();
@@ -170,16 +270,31 @@ function updFltCount(){const b=$('#fltN');if(!b)return;const n=['q','dist','pmin
 /* галерея */
 const lb=document.createElement('dialog');lb.id='lb';lb.innerHTML=`<button class="x" aria-label="${t('close')}">×</button><button class="pv" aria-label="${t('prev_photo')}">‹</button><img alt=""><button class="nx" aria-label="${t('next_photo')}">›</button><p></p>`;document.body.append(lb);
 let gp=[],gi=0,tx=0;const show=()=>{lb.querySelector('img').src=gp[gi];lb.querySelector('p').textContent=`${gi+1} / ${gp.length}`},step=n=>{gi=(gi+n+gp.length)%gp.length;show()};
-function openGal(id,i){const o=A.find(x=>x.id===id);if(!o)return;gp=o.photos.length?o.photos:[IMG[o.cat]];gi=i||0;show();lb.showModal()}
+function openGal(id,i){const o=A.find(x=>x.id===id);if(!o?.photos.length)return;gp=o.photos;gi=i||0;show();lb.showModal()}
 lb.onclick=e=>{const b=e.target.closest('button');if(b&&b.classList.contains('x')||e.target===lb)lb.close();else if(b)step(b.classList.contains('nx')?1:-1)};
 lb.ontouchstart=e=>{tx=e.touches[0].clientX};lb.ontouchend=e=>{const d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>40)step(d<0?1:-1)};
 addEventListener('keydown',e=>{if(lb.open&&(e.key==='ArrowRight'||e.key==='ArrowLeft'))step(e.key==='ArrowRight'?1:-1)});
 /* клики */
 document.addEventListener('click',e=>{const T=e.target,f=T.closest('[data-f]'),g=T.closest('[data-g]'),dc=T.closest('.dc'),b=T.closest('#tabs button'),d=T.closest('#dtabs button'),l=T.closest('.lc');
-if(f){const id=+f.dataset.f,i=FAV.indexOf(id);i<0?FAV.push(id):FAV.splice(i,1);saveFav();if(F.fav)draw();else{$$(`[data-f="${id}"]`).forEach(x=>x.classList.toggle('on',i<0));$('#fn').textContent=FAV.length}}
+if(f){
+  const id=+f.dataset.f,i=FAV.indexOf(id),o=A.find(x=>x.id===id);
+  if(!o)return;
+  i<0?FAV.push(id):FAV.splice(i,1);
+  saveFav();
+  if(F.fav)draw();
+  $$('[data-f]').filter(x=>+x.dataset.f===id).forEach(x=>{
+    x.classList.toggle('on',i<0);
+    x.setAttribute('aria-pressed',String(i<0));
+    if(x.classList.contains('hr'))x.setAttribute('aria-label',unesc(favoriteLabel(o)));
+  });
+  $('#fn').textContent=FAV.length;
+}
 else if(g)openGal(+g.dataset.g,+g.dataset.gi||0);
 else if(dc){sel(dc.dataset.go);$('#catalog').scrollIntoView()}else if(b)sel(b.dataset.k);else if(d){dl=dl===d.dataset.d?'':d.dataset.d;draw()}
-else if(l&&!T.closest('a')){sy=scrollY;location.hash='obj-'+l.dataset.i}});
+else if(l&&!T.closest('a.cl2')){
+  sy=scrollY;
+  if(!T.closest('a'))location.hash='obj-'+l.dataset.i;
+}});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.dc,.gm')){e.preventDefault();e.target.click()}});
 /* страница объекта */
 const unesc=v=>{const d=document.createElement('textarea');d.innerHTML=String(v??'');return d.value};
@@ -187,13 +302,17 @@ const unesc=v=>{const d=document.createElement('textarea');d.innerHTML=String(v?
 const tgUrl=o=>{const ov=SITE_ASSETS.tg_overrides||{},key=(o.source==='telegram_bot'?'bot:':'')+o.id;const v=Object.prototype.hasOwnProperty.call(ov,key)?ov[key]:o.tg;
   try{const u=new URL(String(v||'').trim());return['http:','https:'].includes(u.protocol)?u:null}catch(_){return null}};
 const tgHref=(o,msg)=>{const u=tgUrl(o);if(!u)return'';if(/^(t\.me|telegram\.me)$/i.test(u.hostname)&&!u.searchParams.has('text'))u.searchParams.set('text',decodeURIComponent(msg));return u.href};
-const pageHTML=o=>{const ph=o.photos.length?o.photos:[IMG[o.cat]],t_=tel(o.phone),done=o.status==='rented',place=[cityName(o.city),o.district].filter(Boolean).join(', '),msg=encodeURIComponent(unesc(t('tg_msg',{site:location.hostname,t:titleOf(o),place})));const T=titleOf(o);
-return`<a class="bk" href="#catalog">${t('back_catalog')}</a>${isSaved(o)?`<div class="feed-notice">${feedNotice(true)}</div>`:''}<div class="ob"><div><div class="c3${ph.length>1?'':' one'}" tabindex="0" role="region" aria-roledescription="${t('carousel')}" aria-label="${t('photos_of',{t:T})}" data-c3="${o.id}"><div class="c3-stage">${ph.map((s,j)=>`<figure class="c3-it" data-i="${j}"><img src="${s}" alt="${t('photo_n',{t:T,n:j+1})}" draggable="false" ${j>2&&j<ph.length-2?'loading="lazy"':''}></figure>`).join('')}</div>${ph.length>1?`<button type="button" class="c3-nav c3-prev" aria-label="${t('prev_photo')}">‹</button><button type="button" class="c3-nav c3-next" aria-label="${t('next_photo')}">›</button>`:''}<span class="cn2 c3-count">1 / ${ph.length}</span></div>${ph.length>1?`<input type="range" class="c3-bar" min="0" max="${ph.length-1}" step="1" value="0" aria-label="${t('scroll_photos')}">`:''}
-<div class="tx"><h3>${t('desc')}</h3><p>${o.desc}</p>${o.features&&o.features.length?`<h3>${t('features')}</h3><ul class="pl">${o.features.map(y=>`<li>${y}</li>`).join('')}</ul>`:''}<h3>${t('near')}</h3><ul class="pl">${NEAR[o.cat].map(y=>`<li>${y}</li>`).join('')}</ul>${locHTML(o)}</div></div>
-<aside class="sd"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em><em class="st-${o.status||'free'}">${stl(o)}</em></div><h2>${T}</h2><div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div><div class="sg"><div><b>${t('city')}</b>${cityName(o.city)}</div><div><b>${t('district')}</b>${o.district}</div><div><b>${t('area')}</b>${o.area} ${t('m2')}</div><div><b>${t('floor')}</b>${floorOf(o)}</div>${o.rooms?`<div><b>${t('rooms')}</b>${o.rooms}</div>`:''}</div>
-${done?`<p class="note">${t('already',{s:stl(o).toLowerCase()})}</p>`:`<div class="own"><small>${t('owner_contacts')}</small><b>${o.owner||t('owner_default')}</b>${t_?`<a href="${t_}">${o.phone}</a>`:''}</div>${t_?`<a class="btn" href="${t_}">${t('call_owner')}</a>`:''}`}${tgHref(o,msg)&&!done?`<a class="btn w" href="${escHTML(tgHref(o,msg))}" target="_blank" rel="noopener">${t('write_tg')}</a>`:''}<button type="button" class="btn w${FAV.includes(o.id)?' on':''}" data-f="${o.id}">${t('fav')}</button></aside></div>${done||!t_?'':`<a class="fcall" href="${t_}">${t('call_owner')}</a>`}`};
+const pageHTML=o=>{const ph=o.photos,t_=tel(o.phone),done=o.status==='rented',place=[cityName(o.city),districtLabel(o.district)].filter(Boolean).join(', '),msg=encodeURIComponent(unesc(t('tg_msg',{site:location.hostname,t:titleOf(o),place})));const T=titleOf(o);
+return`<a class="bk" href="#catalog">${t('back_catalog')}</a>${isSaved(o)?`<div class="feed-notice">${feedNotice(true)}</div>`:''}<div class="ob"><div class="photos">${ph.length?`<div class="c3${ph.length>1?'':' one'}" tabindex="0" role="region" aria-roledescription="${t('carousel')}" aria-label="${t('photos_of',{t:T})}" data-c3="${o.id}"><div class="c3-stage">${ph.map((s,j)=>`<figure class="c3-it" data-i="${j}"><img src="${s}" alt="${t('photo_n',{t:T,n:j+1})}" draggable="false" ${j>2&&j<ph.length-2?'loading="lazy"':''}></figure>`).join('')}</div>${ph.length>1?`<button type="button" class="c3-nav c3-prev" aria-label="${t('prev_photo')}">‹</button><button type="button" class="c3-nav c3-next" aria-label="${t('next_photo')}">›</button>`:''}<span class="cn2 c3-count">1 / ${ph.length}</span></div>${ph.length>1?`<input type="range" class="c3-bar" min="0" max="${ph.length-1}" step="1" value="0" aria-label="${t('scroll_photos')}">`:''}
+`:`<div class="no-photo">${t('no_photo')}</div>`}</div>
+<div class="tx"><h3>${t('desc')}</h3><p>${o.desc}</p>${o.features&&o.features.length?`<h3>${t('features')}</h3><ul class="pl">${o.features.map(y=>`<li>${y}</li>`).join('')}</ul>`:''}<p class="location-note">${t('area_hint')}
+  <a href="https://yandex.uz/maps/?text=${encodeURIComponent(unesc(place))}" target="_blank" rel="noopener noreferrer">${t('area_map')} ↗</a></p>
+</div>
+<aside class="sd"><div class="ch"><em>${cat(o.cat).t}</em><em>${termOf(o)}</em><em class="st-${o.status||'free'}">${stl(o)}</em></div><h2>${T}</h2><div class="pc">${fmt(o.price)} <small>${priceUnit(o)}</small></div><div class="sg"><div><b>${t('city')}</b>${cityName(o.city)}</div><div><b>${t('district')}</b>${districtLabel(o.district)||'—'}</div><div><b>${t('area')}</b>${o.area} ${t('m2')}</div><div><b>${t('floor')}</b>${floorOf(o)}</div>${o.rooms?`<div><b>${t('rooms')}</b>${o.rooms}</div>`:''}</div>
+${done?`<p class="note">${t('already',{s:ST.rented.toLowerCase()})}</p>`:`<div class="own"><small>${t('owner_contacts')}</small><b>${o.owner||t('owner_default')}</b>${t_?`<a href="${t_}">${o.phone}</a>`:''}</div>${t_?`<a class="btn" href="${t_}">${t('call_owner')}</a>`:''}`}${tgHref(o,msg)&&!done?`<a class="btn w" href="${escHTML(tgHref(o,msg))}" target="_blank" rel="noopener">${t('write_tg')}</a>`:''}<button type="button" class="btn w${FAV.includes(o.id)?' on':''}" data-f="${o.id}" aria-pressed="${FAV.includes(o.id)}">${t('fav')}</button>
+  ${done?'':`<p class="safe-short">${t('safe_short')}</p>`}</aside></div>${done||!t_?'':`<a class="fcall" href="${t_}">${t('call_owner')}</a>`}`};
 const MD=document.querySelector('meta[name=description]'),D0=MD.content;const OG=document.querySelector('meta[property="og:image"]');if(OG)OG.content=new URL(siteAsset('social_preview'),document.baseURI).href;
-function ld(o){let s=$('#ldo');if(!s){s=document.createElement('script');s.id='ldo';s.type='application/ld+json';document.head.append(s)}s.textContent=o?JSON.stringify({'@context':'https://schema.org','@type':'Product',name:o.title,description:o.desc,image:o.photos[0]||IMG[o.cat],offers:{'@type':'Offer',priceCurrency:'UZS',price:o.price,availability:o.status==='free'?'https://schema.org/InStock':'https://schema.org/SoldOut'}}):''}
+function ld(o){let s=$('#ldo');if(!s){s=document.createElement('script');s.id='ldo';s.type='application/ld+json';document.head.append(s)}s.textContent=o?JSON.stringify({'@context':'https://schema.org','@type':'Product',name:o.title,description:o.desc,image:o.photos[0],offers:{'@type':'Offer',priceCurrency:'UZS',price:o.price,availability:o.status==='free'?'https://schema.org/InStock':'https://schema.org/SoldOut'}}):''}
 /* ===== 3D-карусель фото на странице объекта: свайп/перетаскивание, стрелки, ползунок, по кругу ===== */
 function initC3(root,id){
   if(!root)return;
@@ -232,33 +351,13 @@ function initC3(root,id){
   stage.addEventListener('dragstart',e=>e.preventDefault());
   paint();
 }
-/* ===== Приблизительное местоположение объекта (без точного адреса) ===== */
-const GEO={'Алмалык':[40.8447,69.5983,'Ташкентская область'],'Ташкент':[41.3111,69.2797,'город Ташкент'],'Самарканд':[39.6542,66.9597,'Самаркандская область'],
-'Андижан':[40.7821,72.3442,'Андижанская область'],'Наманган':[40.9983,71.6726,'Наманганская область'],'Нукус':[42.4600,59.6100,'Республика Каракалпакстан'],
-'Фергана':[40.3864,71.7864,'Ферганская область'],'Карши':[38.8606,65.7891,'Кашкадарьинская область'],'Бухара':[39.7747,64.4286,'Бухарская область'],'Коканд':[40.5286,70.9425,'Ферганская область']};
-const PIN='<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
-function locHTML(o){const g=GEO[o.city];if(!g)return'';const place=o.district&&o.district!==o.city?`${o.district}, ${cityName(o.city)}`:cityName(o.city);
-  return`<div class="loc" data-lat="${g[0]}" data-lon="${g[1]}"><div class="loc-tx"><i>${PIN}</i><div><b>${place}</b><span>${regionName(g[2])}</span><em class="loc-dist"><button type="button" class="loc-me">${t('loc_me')}</button></em><small>${t('loc_note')}</small></div></div>
-  <a class="loc-map" href="https://yandex.uz/maps/?ll=${g[1]},${g[0]}&z=13&pt=${g[1]},${g[0]}" target="_blank" rel="noopener" aria-label="${t('loc_map')}"><span class="loc-ring"></span></a></div>`}
-function loadLeaflet(){if(window.L)return Promise.resolve();if(loadLeaflet.p)return loadLeaflet.p;
-  const css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';css.integrity='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';css.crossOrigin='anonymous';document.head.append(css);
-  return loadLeaflet.p=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';sc.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';sc.crossOrigin='anonymous';sc.onload=ok;sc.onerror=no;document.head.append(sc)})}
-function km(a,b,c,d){const r=x=>x*Math.PI/180,R=6371,dl=r(c-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return Math.round(2*R*Math.asin(Math.sqrt(h)))}
-function initLoc(box){if(!box)return;const lat=+box.dataset.lat,lon=+box.dataset.lon,map=box.querySelector('.loc-map'),dist=box.querySelector('.loc-dist');
-  loadLeaflet().then(()=>{const m=L.map(map,{center:[lat,lon],zoom:13,zoomControl:false,attributionControl:true,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false,tap:false});
-    m.attributionControl.setPrefix(false);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(m);
-    L.circle([lat,lon],{radius:450,color:'#3b6cf6',weight:8,fillColor:'#7d9cf8',fillOpacity:.45}).addTo(m);map.classList.add('ready')}).catch(()=>{});
-  const showDist=()=>navigator.geolocation.getCurrentPosition(p=>{const k=km(p.coords.latitude,p.coords.longitude,lat,lon);dist.textContent=k<1?t('loc_near'):t('loc_km',{n:k.toLocaleString('ru-RU')})},()=>{dist.textContent=t('loc_fail')},{maximumAge:600000,timeout:10000});
-  if(!navigator.geolocation){dist.remove();return}
-  dist.querySelector('.loc-me').onclick=e=>{e.stopPropagation();dist.textContent=t('loc_wait');showDist()};
-  navigator.permissions?.query({name:'geolocation'}).then(r=>{if(r.state==='granted')showDist()}).catch(()=>{})}
 function route(){const m=/^#obj-(\d+)$/.exec(location.hash),o=m&&A.find(x=>x.id===+m[1]),b=document.body;
 if(m&&!o){
   const notice=feedState==='ready'?`<p role="status">${t('feed_missing')}</p>`:feedNotice(false);
   $('#obj').innerHTML=`<a class="bk" href="#catalog">${t('back_catalog')}</a><div class="feed-notice">${notice}</div>`;
   b.classList.add('pg');document.title=T0;MD.content=D0;ld();scrollTo({top:0,behavior:'instant'});return;
 }
-if(o){$('#obj').innerHTML=pageHTML(o);$('#obj .bk').onclick=e=>{if(sy!=null){e.preventDefault();history.back()}};initC3($('#obj .c3'),o.id);initLoc($('#obj .loc'));bind($('#obj'));b.classList.add('pg');scrollTo({top:0,behavior:'instant'});document.title=unesc(`${titleOf(o)}, ${o.district}, ${cityName(o.city)} — ${fmt(o.price)} ${t('sum')}`);MD.content=o.desc;ld(isSaved(o)?null:o)}
+if(o){$('#obj').innerHTML=pageHTML(o);$('#obj .bk').onclick=e=>{if(sy!=null){e.preventDefault();history.back()}};initC3($('#obj .c3'),o.id);bind($('#obj'));b.classList.add('pg');scrollTo({top:0,behavior:'instant'});document.title=unesc(`${titleOf(o)}, ${districtLabel(o.district)}, ${cityName(o.city)} — ${fmt(o.price)} ${t('sum')}`);MD.content=o.desc;ld(isSaved(o)?null:o)}
 else if(b.classList.contains('pg')){b.classList.remove('pg');document.title=T0;MD.content=D0;ld();sy!=null?scrollTo({top:sy,behavior:'instant'}):$('#catalog').scrollIntoView()}}
 function setCity(c){city=c;try{localStorage.setItem('city',c)}catch(_){}
 const configured=HERO[c]||[];const h=configured.some(Boolean)?configured:null;
@@ -286,6 +385,11 @@ cu.onclick=e=>{
     .find(section=>section.getBoundingClientRect().bottom>hd.offsetHeight);
   const top=anchor?.getBoundingClientRect().top;
   setCity(button.dataset.c);
+  const url=new URL(location.href);
+  if(url.searchParams.has('city')){
+    url.searchParams.set('city',city);
+    history.replaceState(history.state,'',url);
+  }
   cls();
   cbn.focus({preventScroll:true});
   if(anchor&&top<=hd.offsetHeight+1)scrollBy({top:anchor.getBoundingClientRect().top-top,behavior:'instant'});
@@ -294,7 +398,20 @@ document.addEventListener('click',e=>{if(!cs.contains(e.target))cls()});addEvent
 /* header, burger, scroll-spy */
 const hd=$('#hd'),bgr=$('#bgr');
 new IntersectionObserver(([e])=>{if(!document.body.classList.contains('scrub'))hd.classList.toggle('on',!e.isIntersecting)},{rootMargin:'-80px 0px 0px 0px'}).observe($('#home'));
-bgr.onclick=()=>bgr.setAttribute('aria-expanded',hd.classList.toggle('open'));$('#lk').onclick=e=>{if(e.target.closest('a')){hd.classList.remove('open');bgr.setAttribute('aria-expanded','false')}};
+function closeMenu(){
+  hd.classList.remove('open');
+  bgr.setAttribute('aria-expanded','false');
+}
+bgr.onclick=()=>{
+  cls();
+  bgr.setAttribute('aria-expanded',String(hd.classList.toggle('open')));
+};
+document.addEventListener('click',e=>{
+  if(!bgr.contains(e.target)&&(!$('#lk').contains(e.target)||e.target.closest('a')))closeMenu();
+});
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&hd.classList.contains('open')){closeMenu();bgr.focus({preventScroll:true})}
+});
 const nav=$$('#lk a:not(.btn)');
 const so=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)nav.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id))}),{rootMargin:'-40% 0px -55% 0px'});
 ['directions','catalog','owner','contacts'].forEach(id=>so.observe(document.getElementById(id)));
@@ -428,5 +545,36 @@ let sv=null;try{sv=localStorage.getItem('city')}catch(_){}
 /* Ссылка из бота: ?city=Ташкент&deal=sale — открыть сразу нужный город и тип сделки. */
 const QS=new URLSearchParams(location.search),qCity=QS.get('city');if(QS.get('deal')==='sale')dl='Приобрести';else if(QS.get('deal')==='daily')dl='Посуточно';
 if(API_ENABLED)readCache();
-setCity(okCity(qCity)?qCity:okCity(sv)?sv:ACTIVE[0]);route();
+setCity(okCity(qCity)?qCity:okCity(sv)?sv:ACTIVE[0]);
+// Передаём фильтры только при переключении языка в этой вкладке.
+const LANGUAGE_SEARCH='rent_language_search';
+document.addEventListener('languagechangebefore',e=>{
+  const u=e.detail;
+  const catalog=$('#catalog').getBoundingClientRect();
+  if(!document.body.classList.contains('pg')&&catalog.top<innerHeight/2&&catalog.bottom>hd.offsetHeight)u.hash='catalog';
+  try{sessionStorage.setItem(LANGUAGE_SEARCH,JSON.stringify({to:u.href,city,filters:F,cur,dl,open:fltF.classList.contains('open')}))}catch(_){}
+});
+function restoreSearch(){
+  let last;
+  try{
+    last=JSON.parse(sessionStorage.getItem(LANGUAGE_SEARCH));
+    sessionStorage.removeItem(LANGUAGE_SEARCH);
+  }catch(_){return}
+  if(!last||last.to!==location.href||last.city!==city)return;
+  for(const key of Object.keys(F0())){
+    const value=last.filters?.[key];
+    if(key==='fav')F.fav=value===true;
+    else if(typeof value==='string'){
+      const el=fltF.elements[key];
+      el.value=value;
+      F[key]=el.value;
+    }
+  }
+  cur=CAT.some(c=>c.k===last.cur)?last.cur:'all';
+  dl=DL.includes(last.dl)?last.dl:'';
+  if(last.open)fltT.click();
+  draw();
+}
+restoreSearch();
+route();
 loadBotListings();loadBotAds();
