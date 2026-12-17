@@ -300,3 +300,97 @@ async def test_reset_all(bot_env, fake_db):
     await menu_buttons.load()
     assert menu_rows(main_menu_keyboard("ru"))[:2] == [[tr("ru", "menu_list")], [tr("ru", "menu_search")]]
     assert menu_buttons.key_for_text("🔎 Искать жильё") == "menu_search"  # старая подпись помнится
+
+
+# ------------------------------------------------------------------ смайлик сразу для всех языков
+
+def test_split_emoji_on_all_default_buttons():
+    for key in menu_buttons.BUTTON_KEYS:
+        for language in ("ru", "uz"):
+            head, rest = menu_buttons.split_emoji(tr(language, key))
+            assert head and rest and f"{head} {rest}" == tr(language, key)
+    assert menu_buttons.split_emoji("Цены") == ("", "Цены")
+    assert menu_buttons.split_emoji("- Цены") == ("", "- Цены")
+
+
+@pytest.mark.asyncio
+async def test_emoji_for_all_languages(fake_db):
+    await menu_buttons.set_text("menu_fee", "uz", "💰 Narxlar")  # текст на узбекском уже меняли
+    await menu_buttons.set_emoji("menu_fee", "💵")
+    assert menu_buttons.text("menu_fee", "ru") == "💵 Тарифы"
+    assert menu_buttons.text("menu_fee", "uz") == "💵 Narxlar"
+    # Старые подписи продолжают работать у клиентов со старым меню
+    for old in (tr("ru", "menu_fee"), tr("uz", "menu_fee"), "💰 Narxlar", "💵 Тарифы"):
+        assert menu_buttons.key_for_text(old) == "menu_fee", old
+
+    # «-» — исходный смайлик каждого языка; узбекский текст, заданный админом, остаётся
+    await menu_buttons.set_emoji("menu_fee", None)
+    assert menu_buttons.text("menu_fee", "ru") == tr("ru", "menu_fee")
+    assert not menu_buttons.is_custom_text("menu_fee", "ru")
+    assert menu_buttons.text("menu_fee", "uz") == "💰 Narxlar"
+
+    # У кнопки языка исходные смайлики на языках разные — каждый возвращается свой
+    await menu_buttons.set_emoji("menu_language", "🌐")
+    assert menu_buttons.emoji("menu_language", "ru") == menu_buttons.emoji("menu_language", "uz") == "🌐"
+    await menu_buttons.set_emoji("menu_language", None)
+    assert menu_buttons.text("menu_language", "ru") == tr("ru", "menu_language")
+    assert menu_buttons.text("menu_language", "uz") == tr("uz", "menu_language")
+
+    # Текст без смайлика: смайлик просто встаёт в начало
+    await menu_buttons.set_text("menu_ad", "ru", "Реклама у нас")
+    await menu_buttons.set_emoji("menu_ad", "📣")
+    assert menu_buttons.text("menu_ad", "ru") == "📣 Реклама у нас"
+
+    # После «перезапуска» всё на месте
+    saved = menu_buttons.snapshot()
+    menu_buttons._config = menu_buttons.default_config()
+    await menu_buttons.load()
+    assert menu_buttons.snapshot() == saved
+
+
+@pytest.mark.asyncio
+async def test_emoji_rejects_letters_digits_spaces(fake_db):
+    for bad in ("a", "Привет", "5", "🏠 дом", "🏠 🏠", "1️⃣", "!!", ""):
+        with pytest.raises(ValueError):
+            await menu_buttons.set_emoji("menu_fee", bad)
+    assert fake_db["settings"] == {}
+
+
+@pytest.mark.asyncio
+async def test_emoji_respects_taken_texts(fake_db):
+    await menu_buttons.set_text("menu_my", "ru", "Скидки -30%")
+    before = menu_buttons.snapshot()
+    with pytest.raises(ValueError) as error:  # получилось бы «🎁 Скидки -30%» — как у кнопки скидок
+        await menu_buttons.set_emoji("menu_my", "🎁")
+    assert "🇷🇺" in str(error.value)
+    assert menu_buttons.snapshot() == before  # ни один язык не поменялся
+
+
+@pytest.mark.asyncio
+async def test_emoji_in_bot_panel(bot_env, fake_db):
+    calls = await press(bot_env, cb("open", "menu_search"))
+    labels = [b.text for row in calls[0].reply_markup.inline_keyboard for b in row]
+    assert "😀 Смайлик для всех языков" in labels
+
+    calls = await press(bot_env, cb("emoji", "menu_search"))
+    assert "Пришлите один смайлик" in texts_of(calls)[0]
+    calls = await send_text(bot_env, "дом")
+    assert "без букв, цифр и пробелов" in texts_of(calls)[0]
+    calls = await send_text(bot_env, "🏡")
+    assert "на всех языках" in texts_of(calls)[0]
+    assert menu_buttons.text("menu_search", "ru") == "🏡 Найти недвижимость"
+    assert menu_buttons.text("menu_search", "uz") == "🏡 Ko'chmas mulk qidirish"
+
+    # Клиент с новым и со старым меню попадает в поиск
+    for text in ("🏡 Найти недвижимость", tr("ru", "menu_search")):
+        calls = await send_text(bot_env, text, user_id=CLIENT_ID)
+        assert tr("ru", "search_city_prompt") in texts_of(calls), text
+
+    await press(bot_env, cb("emoji", "menu_search"))
+    calls = await send_text(bot_env, "-")
+    assert "исходный" in texts_of(calls)[0]
+    assert menu_buttons.text("menu_search", "ru") == tr("ru", "menu_search")
+
+    await press(bot_env, cb("emoji", "menu_search"))
+    calls = await send_text(bot_env, "/cancel")
+    assert "не меняю" in texts_of(calls)[0]
