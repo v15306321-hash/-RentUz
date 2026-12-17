@@ -93,7 +93,9 @@ def card_text(key: str) -> str:
     for language, flag in LANG_FLAGS.items():
         mark = "" if menu_buttons.is_custom_text(key, language) else " <i>(стандартный)</i>"
         lines.append(f"{flag} Текст: {escape(menu_buttons.text(key, language))}{mark}")
+    emojis = " / ".join(menu_buttons.emoji(key, language) or "—" for language in LANG_FLAGS)
     lines += [
+        f"😀 Смайлик (🇷🇺 / 🇺🇿): {emojis}",
         f"🎨 Цвет: {menu_buttons.STYLES[menu_buttons.style(key)]}",
         "👁 Видна в меню" if not menu_buttons.is_hidden(key) else "🙈 Скрыта — клиенты её не видят",
         "↔️ Ширина: во всю строку" if menu_buttons.is_wide(key) else "↔️ Ширина: половина строки (по две в ряд)",
@@ -120,6 +122,7 @@ def card_keyboard(key: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✏️ Текст 🇷🇺", callback_data=cb("text", "ru")),
          InlineKeyboardButton(text="✏️ Текст 🇺🇿", callback_data=cb("text", "uz"))],
+        [InlineKeyboardButton(text="😀 Смайлик для всех языков", callback_data=cb("emoji"))],
         colors[:2],
         colors[2:],
         [InlineKeyboardButton(text="⬆️ Выше", callback_data=cb("up")),
@@ -143,7 +146,7 @@ async def _edit(callback: CallbackQuery, text: str, markup: InlineKeyboardMarkup
 @router.message(Command("buttons"), F.func(_is_owner))
 async def buttons_command(message: Message, state: FSMContext):
     """/buttons — открыть панель кнопок меню."""
-    if await state.get_state() == MenuButtonsForm.text.state:
+    if await state.get_state() in (MenuButtonsForm.text.state, MenuButtonsForm.emoji.state):
         await state.set_state(None)
     await message.answer(panel_text(), reply_markup=panel_keyboard(), parse_mode="HTML")
 
@@ -183,6 +186,40 @@ async def new_text_received(message: Message, state: FSMContext):
         f"✅ Сохранено. Новый текст на {LANG_NAMES[language]}: {escape(menu_buttons.text(key, language))}\n"
         "Ниже — ваше обновлённое меню.",
         reply_markup=main_menu_keyboard(language),
+        parse_mode="HTML",
+    )
+    await message.answer(card_text(key), reply_markup=card_keyboard(key), parse_mode="HTML")
+
+
+# ------------------------------------------------------------------ ввод смайлика для всех языков
+
+@router.message(MenuButtonsForm.emoji, F.func(_is_owner), F.func(_not_command))
+async def new_emoji_received(message: Message, state: FSMContext):
+    key = (await state.get_data()).get("mb_key")
+    typed = (message.text or "").strip()
+    if typed.lower().startswith("/cancel") or typed.lower() in ("отмена", "❌ отмена") or key not in menu_buttons.TITLES:
+        await state.set_state(None)
+        await message.answer("Хорошо, смайлик не меняю.")
+        if key in menu_buttons.TITLES:
+            await message.answer(card_text(key), reply_markup=card_keyboard(key), parse_mode="HTML")
+        return
+    if not typed:
+        await message.answer("Пришлите смайлик сообщением, например: 🏠\n«-» — вернуть исходный. Отмена — /cancel")
+        return
+    try:
+        await menu_buttons.set_emoji(key, None if typed == "-" else typed)
+    except ValueError as error:
+        await message.answer(f"⚠️ {error}\n\nПришлите другой смайлик, «-» чтобы вернуть исходный, или /cancel.")
+        return
+    except Exception:
+        await message.answer("⚠️ Не получилось сохранить: база данных не ответила. Попробуйте ещё раз через минуту.")
+        return
+    await state.set_state(None)
+    await message.answer(
+        ("✅ Вернул исходный смайлик." if typed == "-" else f"✅ Смайлик {escape(typed)} поставлен на всех языках.") +
+        "\n" + "\n".join(f"{flag} {escape(menu_buttons.text(key, language))}" for language, flag in LANG_FLAGS.items()) +
+        "\nНиже — ваше обновлённое меню.",
+        reply_markup=main_menu_keyboard("ru"),
         parse_mode="HTML",
     )
     await message.answer(card_text(key), reply_markup=card_keyboard(key), parse_mode="HTML")
@@ -259,6 +296,26 @@ async def ask_text(callback: CallbackQuery, callback_data: MenuEdit, state: FSMC
         f"Сейчас: <code>{escape(menu_buttons.text(key, language))}</code>\n\n"
         f"Смайлик ставьте прямо в текст, например: <code>🏠 Сдать квартиру</code>\n"
         f"Не длиннее {menu_buttons.MAX_TEXT} символов. Отмена — /cancel",
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.callback_query(MenuEdit.filter(F.action == "emoji"))
+async def ask_emoji(callback: CallbackQuery, callback_data: MenuEdit, state: FSMContext):
+    key = callback_data.key
+    if key not in menu_buttons.TITLES:
+        await callback.answer()
+        return
+    await state.set_state(MenuButtonsForm.emoji)
+    await state.update_data(mb_key=key)
+    current = "\n".join(f"{flag} <code>{escape(menu_buttons.text(key, language))}</code>"
+                         for language, flag in LANG_FLAGS.items())
+    await callback.message.answer(
+        f"😀 Пришлите один смайлик для кнопки «{escape(menu_buttons.TITLES[key])}».\n"
+        "Он встанет в начало кнопки сразу в русском и узбекском меню, старый смайлик заменится.\n\n"
+        f"Сейчас:\n{current}\n\n"
+        "«-» — вернуть исходный смайлик. Отмена — /cancel",
         parse_mode="HTML",
     )
     await callback.answer()
