@@ -99,6 +99,8 @@ async def main() -> None:
     bot = Bot(token=BOT_TOKEN)
     dp = create_dispatcher()
     from config import OWNER_CHAT_ID
+    # Премиум-смайлики на кнопках меню: если Telegram их не примет — меню уйдёт с обычными смайликами.
+    bot.session.middleware(menu_buttons.IconFallbackMiddleware(OWNER_CHAT_ID))
     monitor.attach(lambda text: bot.send_message(OWNER_CHAT_ID, text))  # оповещения о всплеске атак
     secret = WEBHOOK_SECRET or hashlib.sha256(BOT_TOKEN.encode()).hexdigest()[:48]
     use_webhook = bool(WEBHOOK_BASE_URL)
