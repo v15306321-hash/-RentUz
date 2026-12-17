@@ -95,7 +95,7 @@ def card_text(key: str) -> str:
         lines.append(f"{flag} Текст: {escape(menu_buttons.text(key, language))}{mark}")
     emojis = " / ".join(menu_buttons.emoji(key, language) or "—" for language in LANG_FLAGS)
     lines += [
-        f"😀 Смайлик (🇷🇺 / 🇺🇿): {emojis}",
+        f"😀 Смайлик (🇷🇺 / 🇺🇿): {emojis}" + (" — премиум ✨" if menu_buttons.icon(key) else ""),
         f"🎨 Цвет: {menu_buttons.STYLES[menu_buttons.style(key)]}",
         "👁 Видна в меню" if not menu_buttons.is_hidden(key) else "🙈 Скрыта — клиенты её не видят",
         "↔️ Ширина: во всю строку" if menu_buttons.is_wide(key) else "↔️ Ширина: половина строки (по две в ряд)",
@@ -103,6 +103,9 @@ def card_text(key: str) -> str:
         "",
         COLOR_NOTE,
     ]
+    if menu_buttons.icon(key) and menu_buttons.icons_failed():
+        lines.insert(-2, "⚠️ Telegram не принял премиум-значок (нужен Telegram Premium у владельца бота), "
+                         "поэтому клиенты видят обычный смайлик.")
     return "\n".join(lines)
 
 
@@ -207,7 +210,11 @@ async def new_emoji_received(message: Message, state: FSMContext):
         await message.answer("Пришлите смайлик сообщением, например: 🏠\n«-» — вернуть исходный. Отмена — /cancel")
         return
     try:
-        await menu_buttons.set_emoji(key, None if typed == "-" else typed)
+        custom = [e for e in (message.entities or []) if e.type == "custom_emoji" and e.custom_emoji_id]
+        if len(custom) > 1:
+            raise ValueError("Пришлите один премиум-смайлик, а не несколько.")
+        custom_id = custom[0].custom_emoji_id if custom and typed != "-" else None
+        await menu_buttons.set_emoji(key, None if typed == "-" else typed, custom_emoji_id=custom_id)
     except ValueError as error:
         await message.answer(f"⚠️ {error}\n\nПришлите другой смайлик, «-» чтобы вернуть исходный, или /cancel.")
         return
@@ -216,7 +223,10 @@ async def new_emoji_received(message: Message, state: FSMContext):
         return
     await state.set_state(None)
     await message.answer(
-        ("✅ Вернул исходный смайлик." if typed == "-" else f"✅ Смайлик {escape(typed)} поставлен на всех языках.") +
+        ("✅ Вернул исходный смайлик." if typed == "-" else
+         f"✅ {'Премиум-смайлик' if menu_buttons.icon(key) else 'Смайлик'} {escape(typed)} поставлен на всех языках.") +
+        ("\nНа кнопке будет премиум-значок. Если у владельца бота нет Telegram Premium, "
+         "Telegram покажет обычный смайлик — бот предупредит." if menu_buttons.icon(key) else "") +
         "\n" + "\n".join(f"{flag} {escape(menu_buttons.text(key, language))}" for language, flag in LANG_FLAGS.items()) +
         "\nНиже — ваше обновлённое меню.",
         reply_markup=main_menu_keyboard("ru"),
@@ -315,6 +325,7 @@ async def ask_emoji(callback: CallbackQuery, callback_data: MenuEdit, state: FSM
         f"😀 Пришлите один смайлик для кнопки «{escape(menu_buttons.TITLES[key])}».\n"
         "Он встанет в начало кнопки сразу в русском и узбекском меню, старый смайлик заменится.\n\n"
         f"Сейчас:\n{current}\n\n"
+        "Можно прислать и премиум-смайлик ✨ — он встанет на кнопку значком.\n"
         "«-» — вернуть исходный смайлик. Отмена — /cancel",
         parse_mode="HTML",
     )
