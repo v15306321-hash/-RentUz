@@ -15,7 +15,7 @@ from aiohttp import web
 from config import BOT_TOKEN, PORT, WEBHOOK_BASE_URL, WEBHOOK_SECRET
 from database.db import close_db, init_db
 from database.fsm_storage import PostgresStorage
-from handlers import admin, advertising, fallback, my_listings, payment, start
+from handlers import admin, advertising, fallback, menu_admin, my_listings, payment, start
 from localization import tr
 from security import FloodMiddleware, monitor
 from web.server import build_app
@@ -29,6 +29,7 @@ def create_dispatcher() -> Dispatcher:
     dp.update.outer_middleware(FloodMiddleware(OWNER_CHAT_ID))  # антифлуд: защита от ботов
     # Порядок важен: в start — команды и кнопки главного меню (работают с любого шага).
     dp.include_router(admin.router)  # команды администратора — первыми, работают с любого шага
+    dp.include_router(menu_admin.router)  # /buttons — панель кнопок меню (до меню и анкет)
     dp.include_router(start.router)
     dp.include_router(payment.router)
     dp.include_router(advertising.router)
@@ -74,6 +75,7 @@ async def set_commands(bot: Bot) -> None:
         await bot.set_my_commands(base, scope=BotCommandScopeDefault())
         await bot.set_my_commands(base + [
             BotCommand(command="stats", description="📊 Статистика"),
+            BotCommand(command="buttons", description="🎛 Кнопки меню: текст, цвет, порядок"),
             BotCommand(command="channels", description="📡 Проверить каналы"),
             BotCommand(command="unpublish", description="🗑 Снять объявление: /unpublish R-12"),
             BotCommand(command="myid", description="Мой Telegram ID"),
@@ -85,6 +87,8 @@ async def set_commands(bot: Bot) -> None:
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     await init_db()
+    import menu_buttons
+    await menu_buttons.load()  # кнопки меню, настроенные администратором (/buttons)
     from config import CRYPTO_PAY_ENABLED
     if CRYPTO_PAY_ENABLED:
         from services.crypto_pay import check_token

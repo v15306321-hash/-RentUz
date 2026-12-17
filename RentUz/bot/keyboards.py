@@ -10,6 +10,7 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
 )
 
+import menu_buttons
 from localization import LANGUAGES, tr
 
 
@@ -74,16 +75,11 @@ def language_keyboard() -> ReplyKeyboardMarkup:
 
 
 def main_menu_keyboard(language: str) -> ReplyKeyboardMarkup:
+    """Главное меню. Тексты, цвета, порядок и видимость кнопок администратор
+    меняет командой /buttons (см. menu_buttons.py). По умолчанию «Подать объявление»
+    и «Найти недвижимость» — во всю строку, остальные кнопки по две в ряд."""
     return ReplyKeyboardMarkup(
-        keyboard=[
-            # A dedicated full-width row gives the long first action the same
-            # visual treatment on Telegram clients as the other menu buttons.
-            [KeyboardButton(text=tr(language, "menu_list"))],
-            [KeyboardButton(text=tr(language, "menu_search"))],
-            [KeyboardButton(text=tr(language, "menu_my")), KeyboardButton(text=tr(language, "menu_referral"))],
-            [KeyboardButton(text=tr(language, "menu_ad")), KeyboardButton(text=tr(language, "menu_fee"))],
-            [KeyboardButton(text=tr(language, "menu_support")), KeyboardButton(text=tr(language, "menu_language"))],
-        ],
+        keyboard=menu_buttons.keyboard_rows(language),
         resize_keyboard=True,
         is_persistent=False,
     )
