@@ -97,7 +97,7 @@ async def test_flood_middleware_drops_spam_but_not_owner():
 def test_dispatcher_builds_with_all_handlers():
     import bot
     dp = bot.create_dispatcher()
-    assert len(dp.sub_routers) == 6
+    assert len(dp.sub_routers) == 7  # + menu_admin (/buttons)
 
 
 def test_dsn_forces_ssl():
