@@ -51,3 +51,7 @@ class AdvertisingForm(StatesGroup):
     choosing_payment_method = State()
     waiting_receipt = State()
     waiting_crypto = State()
+
+
+class MenuButtonsForm(StatesGroup):
+    text = State()  # администратор присылает новый текст кнопки меню (/buttons)

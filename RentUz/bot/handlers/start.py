@@ -62,6 +62,7 @@ from keyboards import (
     ad_tariff_keyboard,
 )
 from localization import LANGUAGES, all_variants, normalize_language, tr
+from menu_buttons import MenuButton
 from services.exchange_rate import get_usd_uzs_rate
 from services.listing_rules import (
     MAX_DESCRIPTION,
@@ -457,15 +458,17 @@ async def go_back(message: Message, state: FSMContext):
 
 
 # ------------------------------------------------------------------ main menu
+# Кнопки ловятся фильтром MenuButton: он узнаёт кнопку и после того, как
+# администратор поменял её текст командой /buttons.
 
-@router.message(F.text.in_(all_variants("menu_list")))
+@router.message(MenuButton("menu_list"))
 async def menu_list(message: Message, state: FSMContext):
     language = await _language(message, state)
     await update_user(message.from_user.id, intent="listing")
     await _begin_listing(message, state, language, message.from_user.id)
 
 
-@router.message(F.text.in_(all_variants("menu_search")))
+@router.message(MenuButton("menu_search"))
 async def menu_search(message: Message, state: FSMContext):
     language = await _language(message, state)
     await update_user(message.from_user.id, intent="search")
@@ -480,12 +483,12 @@ async def _open_ads(message: Message, state: FSMContext, language: str) -> None:
     await message.answer(tr(language, "ad_tariff_prompt"), reply_markup=ad_tariff_keyboard(language))
 
 
-@router.message(F.text.in_(all_variants("menu_ad")))
+@router.message(MenuButton("menu_ad"))
 async def menu_ad(message: Message, state: FSMContext):
     await _open_ads(message, state, await _language(message, state))
 
 
-@router.message(F.text.in_(all_variants("menu_language")))
+@router.message(MenuButton("menu_language"))
 async def menu_language(message: Message, state: FSMContext):
     """Кнопка подписана на другом языке и сразу переключает на него."""
     current = await _language(message, state)
@@ -496,7 +499,7 @@ async def menu_language(message: Message, state: FSMContext):
     await message.answer(tr(language, "language_saved"), reply_markup=main_menu_keyboard(language))
 
 
-@router.message(F.text.in_(all_variants("menu_my")))
+@router.message(MenuButton("menu_my"))
 async def menu_my(message: Message, state: FSMContext):
     language = await _language(message, state)
     await _show_main_silent(state, language)
@@ -504,7 +507,7 @@ async def menu_my(message: Message, state: FSMContext):
     await show_my_listings(message, language)
 
 
-@router.message(F.text.in_(all_variants("menu_fee")))
+@router.message(MenuButton("menu_fee"))
 async def menu_fee(message: Message, state: FSMContext):
     language = await _language(message, state)
     ad_lines = "\n".join(f"   • {ad_tariff_label(days, language)}" for days in AD_TARIFFS)
@@ -514,11 +517,9 @@ async def menu_fee(message: Message, state: FSMContext):
     await message.answer(text, reply_markup=main_menu_keyboard(language))
 
 
-# Старые подписи кнопки остаются рабочими у тех, у кого в Telegram ещё старая клавиатура.
-LEGACY_REFERRAL_LABELS = ["🎁 Скидки -20%", "🎁 Chegirmalar -20%"]
-
-
-@router.message(F.text.in_(all_variants("menu_referral") + LEGACY_REFERRAL_LABELS))
+# Старые подписи («🎁 Скидки -20%») и подписи до правки в /buttons тоже работают:
+# их помнит menu_buttons.key_for_text.
+@router.message(MenuButton("menu_referral"))
 async def menu_referral(message: Message, state: FSMContext):
     language = await _language(message, state)
     stats = await referral_stats(message.from_user.id)
@@ -534,7 +535,7 @@ async def menu_referral(message: Message, state: FSMContext):
     )
 
 
-@router.message(F.text.in_(all_variants("menu_support")))
+@router.message(MenuButton("menu_support"))
 async def menu_support(message: Message, state: FSMContext):
     language = await _language(message, state)
     await state.set_data({"language": language})

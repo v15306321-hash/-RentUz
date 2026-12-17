@@ -17,7 +17,7 @@ from services.channels import check_channels
 from services.pricing import TASHKENT, promo_active, promo_end_label
 
 router = Router()
-ADMIN_COMMANDS = {"channels", "unpublish", "stats"}
+ADMIN_COMMANDS = {"channels", "unpublish", "stats", "buttons"}
 
 
 def _is_owner(message: Message) -> bool:
