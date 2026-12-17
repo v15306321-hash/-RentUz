@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import unicodedata
 
 from aiogram.filters import Filter
 from aiogram.types import KeyboardButton, Message
@@ -274,13 +275,7 @@ def _remember_old(item: dict, old: str | None) -> None:
         item["aliases"] = (item["aliases"] + [old])[-MAX_ALIASES:]
 
 
-async def set_text(key: str, language: str, value: str) -> None:
-    error = validate_text(key, value)
-    if error:
-        raise ValueError(error)
-    value = clean_text(value)
-    config = snapshot()
-    item = config["buttons"][key]
+def _put_text(item: dict, key: str, language: str, value: str) -> None:
     old = item["texts"].get(language)
     if value == tr(language, key):
         item["texts"].pop(language, None)  # совпало со стандартным — храним как стандартный
@@ -290,6 +285,73 @@ async def set_text(key: str, language: str, value: str) -> None:
         _remember_old(item, old)  # у кого старая клавиатура — кнопка всё равно сработает
     if value in item["aliases"]:
         item["aliases"].remove(value)
+
+
+async def set_text(key: str, language: str, value: str) -> None:
+    error = validate_text(key, value)
+    if error:
+        raise ValueError(error)
+    config = snapshot()
+    _put_text(config["buttons"][key], key, language, clean_text(value))
+    await _save(config)
+
+
+# ------------------------------------------------------------------ смайлик для всех языков
+
+MAX_EMOJI = 16  # флаги и составные смайлики занимают несколько символов
+
+
+def is_emoji(value: str) -> bool:
+    """Только смайлики: без букв, цифр и пробелов, и хотя бы один символ-картинка."""
+    return (
+        bool(value) and len(value) <= MAX_EMOJI
+        and not any(ch.isalnum() or ch.isspace() for ch in value)
+        and any(unicodedata.category(ch) == "So" for ch in value)
+    )
+
+
+def split_emoji(value: str) -> tuple[str, str]:
+    """«📝 Подать объявление» → ("📝", "Подать объявление"); без смайлика → ("", текст)."""
+    head, _, rest = value.partition(" ")
+    if rest and is_emoji(head):
+        return head, rest.strip()
+    return "", value
+
+
+def emoji(key: str, language: str = "ru") -> str:
+    return split_emoji(text(key, language))[0]
+
+
+def validate_emoji(value: str | None) -> str | None:
+    value = (value or "").strip()
+    if not value:
+        return "Пришлите один смайлик, например: 🏠"
+    if any(ch.isalnum() or ch.isspace() for ch in value):
+        return "Нужен только смайлик — без букв, цифр и пробелов. Например: 🏠"
+    if not is_emoji(value):
+        return "Это не похоже на смайлик. Пришлите смайлик, например: 🏠"
+    return None
+
+
+async def set_emoji(key: str, value: str | None) -> None:
+    """Ставит смайлик в начало кнопки сразу на всех языках (ведущий смайлик заменяется).
+    value=None — вернуть исходный смайлик каждого языка (из стандартного текста кнопки)."""
+    if value is not None:
+        error = validate_emoji(value)
+        if error:
+            raise ValueError(error)
+        value = value.strip()
+    config = snapshot()
+    item = config["buttons"][key]
+    for language in LANGUAGES:
+        new_emoji = value if value is not None else split_emoji(tr(language, key))[0]
+        rest = split_emoji(text(key, language))[1]
+        new_text = clean_text(f"{new_emoji} {rest}")
+        error = validate_text(key, new_text)
+        if error:
+            flag = {"ru": "🇷🇺", "uz": "🇺🇿"}.get(language, language)
+            raise ValueError(f"{flag} «{new_text}»: {error}")
+        _put_text(item, key, language, new_text)
     await _save(config)
 
 
