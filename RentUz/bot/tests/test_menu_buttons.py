@@ -13,8 +13,9 @@ from datetime import datetime, timezone
 import pytest
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import AnswerCallbackQuery, EditMessageText, SendMessage
-from aiogram.types import CallbackQuery, Chat, Message, Update, User
+from aiogram.types import CallbackQuery, Chat, Message, MessageEntity, Update, User
 
 import menu_buttons
 from config import OWNER_CHAT_ID
@@ -33,9 +34,14 @@ class FakeSession(BaseSession):
     def __init__(self):
         super().__init__()
         self.calls = []
+        self.reject_icons = False  # как Telegram без Premium у владельца бота
 
     async def make_request(self, bot, method, timeout=None):
         self.calls.append(method)
+        markup = getattr(method, "reply_markup", None)
+        if self.reject_icons and any(getattr(b, "icon_custom_emoji_id", None)
+                                     for row in getattr(markup, "keyboard", None) or [] for b in row):
+            raise TelegramBadRequest(method=method, message="Bad Request: custom emoji icons are not allowed")
         if isinstance(method, (SendMessage, EditMessageText)):
             return Message(
                 message_id=next(_ids), date=datetime.now(timezone.utc),
@@ -93,6 +99,7 @@ def fake_db(monkeypatch):
 def bot_env(fake_db):
     from bot import create_dispatcher
     session = FakeSession()
+    session.middleware(menu_buttons.IconFallbackMiddleware(OWNER_CHAT_ID))  # как в bot.main()
     bot = Bot(token="123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", session=session)
     return bot, create_dispatcher(), session
 
@@ -101,11 +108,12 @@ def _user(user_id):
     return User(id=user_id, is_bot=False, first_name="Тест")
 
 
-async def send_text(env, text, user_id=OWNER_CHAT_ID):
+async def send_text(env, text, user_id=OWNER_CHAT_ID, entities=None):
     bot, dp, session = env
     session.calls.clear()
     message = Message(message_id=next(_ids), date=datetime.now(timezone.utc),
-                      chat=Chat(id=user_id, type="private"), from_user=_user(user_id), text=text)
+                      chat=Chat(id=user_id, type="private"), from_user=_user(user_id), text=text,
+                      entities=entities)
     await dp.feed_update(bot, Update(update_id=next(_ids), message=message))
     return list(session.calls)
 
@@ -394,3 +402,145 @@ async def test_emoji_in_bot_panel(bot_env, fake_db):
     await press(bot_env, cb("emoji", "menu_search"))
     calls = await send_text(bot_env, "/cancel")
     assert "не меняю" in texts_of(calls)[0]
+
+
+
+# ------------------------------------------------------------------ премиум-смайлик (icon_custom_emoji_id)
+
+PREMIUM_ID = "5368324170671202286"
+
+
+def premium(emoji_char="🔥", custom_id=PREMIUM_ID):
+    """Как Telegram присылает премиум-смайлик: обычный символ + сущность custom_emoji."""
+    length = len(emoji_char.encode("utf-16-le")) // 2
+    return [MessageEntity(type="custom_emoji", offset=0, length=length, custom_emoji_id=custom_id)]
+
+
+def button_of(markup, key_text):
+    return next(b for row in markup.keyboard for b in row if b.text == key_text)
+
+
+@pytest.mark.asyncio
+async def test_premium_emoji_from_panel(bot_env, fake_db):
+    await menu_buttons.set_style("menu_search", "success")
+    await press(bot_env, cb("emoji", "menu_search"))
+    calls = await send_text(bot_env, "🔥", entities=premium())
+    assert "Премиум-смайлик" in texts_of(calls)[0]
+
+    # На кнопке — премиум-значок, а текст без смайлика (чтобы не было двух значков); цвет на месте
+    btn = button_of(calls[0].reply_markup, "Найти недвижимость")
+    assert btn.icon_custom_emoji_id == PREMIUM_ID and btn.style == "success"
+    uz = button_of(main_menu_keyboard("uz"), "Ko'chmas mulk qidirish")
+    assert uz.icon_custom_emoji_id == PREMIUM_ID
+    payload = json.loads(FakeSession().prepare_value(main_menu_keyboard("ru"), bot=None, files={}))
+    assert {"text": "Найти недвижимость", "style": "success", "icon_custom_emoji_id": PREMIUM_ID} in sum(payload["keyboard"], [])
+    # Запасной обычный смайлик хранится в тексте
+    assert menu_buttons.text("menu_search", "ru") == "🔥 Найти недвижимость"
+    assert "премиум" in card_text_for("menu_search")
+
+    # Бот понимает и текст без смайлика (премиум-кнопка), и с обычным, и самый старый
+    for text in ("Найти недвижимость", "🔥 Найти недвижимость", tr("ru", "menu_search"), "Ko'chmas mulk qidirish"):
+        calls = await send_text(bot_env, text, user_id=CLIENT_ID)
+        assert tr("ru", "search_city_prompt") in texts_of(calls), text
+
+    # Переживает перезапуск
+    menu_buttons._config = menu_buttons.default_config()
+    await menu_buttons.load()
+    assert menu_buttons.icon("menu_search") == {"id": PREMIUM_ID, "emoji": "🔥"}
+
+
+def card_text_for(key):
+    from handlers.menu_admin import card_text
+    return card_text(key)
+
+
+@pytest.mark.asyncio
+async def test_premium_rejected_falls_back_to_plain_emoji(bot_env, fake_db):
+    bot, dp, session = bot_env
+    await menu_buttons.set_emoji("menu_search", "🔥", custom_emoji_id=PREMIUM_ID)
+    session.reject_icons = True
+
+    calls = await send_text(bot_env, tr("ru", "menu_fee"), user_id=CLIENT_ID)  # бот отвечает с меню
+    sends = [c for c in calls if isinstance(c, SendMessage)]
+    assert len(sends) == 3  # отклонённая попытка, повтор с обычными смайликами, сообщение админу
+    retry = sends[1]
+    assert retry.chat_id == CLIENT_ID
+    plain = button_of(retry.reply_markup, "🔥 Найти недвижимость")
+    assert plain.icon_custom_emoji_id is None
+    notice = sends[2]
+    assert notice.chat_id == OWNER_CHAT_ID and "Telegram Premium" in notice.text
+    assert menu_buttons.icons_failed()
+    assert "не принял премиум-значок" in card_text_for("menu_search")
+
+    # Дальше меню сразу с обычным смайликом, админу больше не пишем
+    calls = await send_text(bot_env, tr("ru", "menu_fee"), user_id=CLIENT_ID)
+    sends = [c for c in calls if isinstance(c, SendMessage)]
+    assert len(sends) == 1 and button_of(sends[0].reply_markup, "🔥 Найти недвижимость")
+
+    # Отметка сохранилась в базе
+    menu_buttons._config = menu_buttons.default_config()
+    await menu_buttons.load()
+    assert menu_buttons.icons_failed()
+
+    # Админ ставит премиум-смайлик заново — значки пробуем снова
+    await menu_buttons.set_emoji("menu_search", "⭐", custom_emoji_id="777")
+    assert not menu_buttons.icons_failed() and menu_buttons.icon_active("menu_search")
+
+
+@pytest.mark.asyncio
+async def test_other_errors_are_not_hidden(bot_env, fake_db):
+    """Если сообщение не проходит и без значков — это не из-за премиума: ошибку не глотаем."""
+    from aiogram.methods import SendMessage as SM
+
+    async def always_bad(bot, method):
+        raise TelegramBadRequest(method=method, message="Bad Request: chat not found")
+
+    await menu_buttons.set_emoji("menu_search", "🔥", custom_emoji_id=PREMIUM_ID)
+    mw = menu_buttons.IconFallbackMiddleware(OWNER_CHAT_ID)
+    with pytest.raises(TelegramBadRequest):
+        await mw(always_bad, None, SM(chat_id=CLIENT_ID, text="x", reply_markup=main_menu_keyboard("ru")))
+    assert not menu_buttons.icons_failed()
+
+
+@pytest.mark.asyncio
+async def test_premium_reset_and_plain_emoji(bot_env, fake_db):
+    await menu_buttons.set_emoji("menu_search", "🔥", custom_emoji_id=PREMIUM_ID)
+    await press(bot_env, cb("emoji", "menu_search"))
+    await send_text(bot_env, "-")
+    assert menu_buttons.icon("menu_search") is None
+    assert menu_buttons.text("menu_search", "ru") == tr("ru", "menu_search")
+    btn = button_of(main_menu_keyboard("ru"), tr("ru", "menu_search"))
+    assert btn.icon_custom_emoji_id is None
+    # У клиентов с премиум-кнопкой на экране кнопка всё ещё срабатывает
+    for text in ("Найти недвижимость", "🔥 Найти недвижимость"):
+        assert menu_buttons.key_for_text(text) == "menu_search", text
+
+    # Обычный смайлик после премиума убирает значок
+    await menu_buttons.set_emoji("menu_ad", "⭐", custom_emoji_id=PREMIUM_ID)
+    await menu_buttons.set_emoji("menu_ad", "📣")
+    assert menu_buttons.icon("menu_ad") is None
+    assert button_of(main_menu_keyboard("ru"), "📣 Реклама").icon_custom_emoji_id is None
+
+
+@pytest.mark.asyncio
+async def test_premium_respects_taken_texts(fake_db):
+    await menu_buttons.set_text("menu_fee", "ru", "Найти недвижимость")
+    before = menu_buttons.snapshot()
+    with pytest.raises(ValueError):  # без смайлика кнопка поиска совпала бы с «Тарифами»
+        await menu_buttons.set_emoji("menu_search", "🔥", custom_emoji_id=PREMIUM_ID)
+    assert menu_buttons.snapshot() == before
+    await menu_buttons.set_emoji("menu_search", "🔥")  # обычный смайлик — можно
+
+    menu_buttons._config = menu_buttons.default_config()  # чистое меню (старые подписи тоже заняты)
+    await menu_buttons.set_emoji("menu_search", "🔥", custom_emoji_id=PREMIUM_ID)
+    with pytest.raises(ValueError):  # и наоборот: текст «Найти недвижимость» уже занят премиум-кнопкой
+        await menu_buttons.set_text("menu_fee", "ru", "Найти недвижимость")
+
+
+@pytest.mark.asyncio
+async def test_panel_rejects_several_premium_emoji(bot_env, fake_db):
+    await press(bot_env, cb("emoji", "menu_fee"))
+    entities = premium("🔥") + [MessageEntity(type="custom_emoji", offset=2, length=2, custom_emoji_id="2")]
+    calls = await send_text(bot_env, "🔥🔥", entities=entities)
+    assert "один премиум-смайлик" in texts_of(calls)[0]
+    assert menu_buttons.icon("menu_fee") is None
