@@ -130,6 +130,13 @@ CREATE TABLE IF NOT EXISTS fsm_storage (
     data       JSONB NOT NULL DEFAULT '{}'::jsonb,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Настройки, которые администратор меняет в боте (например, кнопки меню: /buttons)
+CREATE TABLE IF NOT EXISTS bot_settings (
+    key        TEXT PRIMARY KEY,
+    value      JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 
 ORDER_COLUMNS = {
@@ -553,4 +560,19 @@ async def fsm_set_data(key: str, data: dict) -> None:
         "INSERT INTO fsm_storage (key, data) VALUES ($1, $2) "
         "ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()",
         key, data,
+    )
+
+
+# ---------------------------------------------------------------- настройки бота
+
+async def get_setting(key: str):
+    """Значение настройки (dict/list/…) или None, если её ещё не сохраняли."""
+    return await pool().fetchval("SELECT value FROM bot_settings WHERE key = $1", key)
+
+
+async def set_setting(key: str, value) -> None:
+    await pool().execute(
+        "INSERT INTO bot_settings (key, value) VALUES ($1, $2) "
+        "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+        key, value,
     )
