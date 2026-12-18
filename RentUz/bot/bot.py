@@ -27,6 +27,7 @@ def create_dispatcher() -> Dispatcher:
     dp = Dispatcher(storage=PostgresStorage())
     from config import OWNER_CHAT_ID
     dp.update.outer_middleware(FloodMiddleware(OWNER_CHAT_ID))  # антифлуд: защита от ботов
+    dp.update.outer_middleware(OwnerCommandsMiddleware(OWNER_CHAT_ID))  # меню команд владельца
     # Порядок важен: в start — команды и кнопки главного меню (работают с любого шага).
     dp.include_router(admin.router)  # команды администратора — первыми, работают с любого шага
     dp.include_router(menu_admin.router)  # /buttons — панель кнопок меню (до меню и анкет)
@@ -66,22 +67,77 @@ async def reminders_loop(bot: Bot) -> None:
         await asyncio.sleep(1800)
 
 
-async def set_commands(bot: Bot) -> None:
-    """Кнопка «Меню» слева от поля ввода: /start для всех, админ-команды только владельцу."""
-    from aiogram.types import BotCommand, BotCommandScopeChat, BotCommandScopeDefault
+def _base_commands():
+    from aiogram.types import BotCommand
+    return [BotCommand(command="start", description="Главное меню / Asosiy menyu")]
+
+
+def _owner_commands():
+    from aiogram.types import BotCommand
+    return _base_commands() + [
+        BotCommand(command="stats", description="📊 Статистика"),
+        BotCommand(command="buttons", description="🎛 Кнопки меню: текст, цвет, порядок"),
+        BotCommand(command="channels", description="📡 Проверить каналы"),
+        BotCommand(command="unpublish", description="🗑 Снять объявление: /unpublish R-12"),
+        BotCommand(command="myid", description="Мой Telegram ID"),
+    ]
+
+
+# Меню команд владельца не поставилось (например, «chat not found»: владелец ещё не писал
+# боту или чат был удалён). Тогда пробуем снова, когда владелец напишет боту.
+OWNER_RETRY_LIMIT = 3  # попыток за один запуск бота — чтобы не дёргать Telegram на каждое сообщение
+_owner_commands_pending = False
+_owner_retries_left = OWNER_RETRY_LIMIT
+
+
+async def set_owner_commands(bot: Bot) -> bool:
+    """Админ-команды в меню только в чате владельца. True — получилось."""
+    global _owner_commands_pending
+    from aiogram.types import BotCommandScopeChat
     from config import OWNER_CHAT_ID
-    base = [BotCommand(command="start", description="Главное меню / Asosiy menyu")]
     try:
-        await bot.set_my_commands(base, scope=BotCommandScopeDefault())
-        await bot.set_my_commands(base + [
-            BotCommand(command="stats", description="📊 Статистика"),
-            BotCommand(command="buttons", description="🎛 Кнопки меню: текст, цвет, порядок"),
-            BotCommand(command="channels", description="📡 Проверить каналы"),
-            BotCommand(command="unpublish", description="🗑 Снять объявление: /unpublish R-12"),
-            BotCommand(command="myid", description="Мой Telegram ID"),
-        ], scope=BotCommandScopeChat(chat_id=OWNER_CHAT_ID))
+        await bot.set_my_commands(_owner_commands(), scope=BotCommandScopeChat(chat_id=OWNER_CHAT_ID))
     except Exception as exc:
-        log.warning("Could not set bot commands: %s", exc)
+        _owner_commands_pending = True
+        log.warning("Could not set owner commands (will retry when the owner writes): %s", exc)
+        return False
+    _owner_commands_pending = False
+    return True
+
+
+async def set_commands(bot: Bot) -> None:
+    """Кнопка «Меню» слева от поля ввода: /start для всех, админ-команды только владельцу.
+    Две отдельные попытки: если чат владельца не найден, общее меню всё равно ставится."""
+    from aiogram.types import BotCommandScopeDefault
+    try:
+        await bot.set_my_commands(_base_commands(), scope=BotCommandScopeDefault())
+    except Exception as exc:
+        log.warning("Could not set default bot commands: %s", exc)
+    await set_owner_commands(bot)
+
+
+class OwnerCommandsMiddleware:
+    """Если при запуске меню владельца не поставилось — ставим его, как только владелец
+    что-нибудь напишет или нажмёт (тогда чат с ботом точно есть). На /start владельца
+    меню обновляем всегда — так его легко вернуть. Обновление никогда не мешает самому сообщению."""
+
+    def __init__(self, owner_id: int):
+        self.owner_id = owner_id
+
+    async def __call__(self, handler, event, data):
+        global _owner_retries_left
+        user = data.get("event_from_user")
+        bot = data.get("bot")
+        if user and bot and user.id == self.owner_id:
+            message = getattr(event, "message", None)
+            words = ((message.text or "") if message else "").split(maxsplit=1)
+            is_start = bool(words) and words[0].split("@")[0].lower() == "/start"
+            if is_start or (_owner_commands_pending and _owner_retries_left > 0):
+                if not is_start:
+                    _owner_retries_left -= 1
+                if await set_owner_commands(bot):
+                    log.info("Owner commands set")
+        return await handler(event, data)
 
 
 async def main() -> None:
