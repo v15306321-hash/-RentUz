@@ -56,3 +56,4 @@ class AdvertisingForm(StatesGroup):
 class MenuButtonsForm(StatesGroup):
     text = State()  # администратор присылает новый текст кнопки меню (/buttons)
     emoji = State()  # смайлик кнопки сразу для всех языков
+    translate = State()  # русский текст кнопки, остальные языки — автоперевод
