@@ -10,7 +10,10 @@
 
 Премиум-смайлик — поле icon_custom_emoji_id у KeyboardButton (тоже Bot API 9.4):
 значок перед текстом кнопки. Работает, только если у владельца бота есть
-Telegram Premium. Если Telegram не примет такую клавиатуру, IconFallbackMiddleware
+Telegram Premium. Telegram может молча не нарисовать значок (проверено вживую:
+клиент получил кнопку без значка и без ошибки), поэтому обычный смайлик остаётся
+в тексте кнопки, пока админ сам не нажмёт «Вижу значок — убрать обычный смайлик».
+Если Telegram отклонит такую клавиатуру с ошибкой, IconFallbackMiddleware
 отправит меню заново с обычным смайликом и один раз сообщит администратору."""
 from __future__ import annotations
 
@@ -74,6 +77,10 @@ def default_config() -> dict:
         "order": list(BUTTON_KEYS),
         "buttons": {key: _default_button() for key in BUTTON_KEYS},
         "icons_failed": False,  # Telegram не принял премиум-значки (нет Premium у владельца бота)
+        # Админ увидел премиум-значок на кнопке и попросил убрать обычный смайлик рядом.
+        # По умолчанию False: Telegram может молча не нарисовать значок, и тогда без
+        # обычного смайлика кнопка осталась бы совсем без смайлика.
+        "icons_only": False,
     }
 
 
@@ -87,6 +94,7 @@ def normalize(raw) -> dict:
     order += [key for key in BUTTON_KEYS if key not in order]
     config["order"] = order
     config["icons_failed"] = bool(raw.get("icons_failed"))
+    config["icons_only"] = bool(raw.get("icons_only"))
     buttons = raw.get("buttons") if isinstance(raw.get("buttons"), dict) else {}
     for key in BUTTON_KEYS:
         item = buttons.get(key)
@@ -185,6 +193,10 @@ def icons_failed() -> bool:
     return _config["icons_failed"]
 
 
+def icons_only() -> bool:
+    return _config["icons_only"]
+
+
 def icon_active(key: str) -> bool:
     return bool(icon(key)) and not icons_failed()
 
@@ -237,9 +249,13 @@ def keyboard_rows(language: str) -> list[list[KeyboardButton]]:
         for key in row:
             kwargs = {"style": style(key)} if style(key) else {}
             label = text(key, language)
-            if icon_active(key):  # премиум-значок вместо обычного смайлика, чтобы не было двух
-                label = split_emoji(label)[1]
+            if icon_active(key):
                 kwargs["icon_custom_emoji_id"] = icon(key)["id"]
+                # Telegram рисует значок не всегда и об отказе не сообщает (проверено вживую:
+                # клиент получил кнопку без значка). Поэтому обычный смайлик остаётся в тексте,
+                # пока админ сам не подтвердит, что видит значок.
+                if icons_only():
+                    label = split_emoji(label)[1]
             buttons.append(KeyboardButton(text=label, **kwargs))
         rows.append(buttons)
     return rows
@@ -363,6 +379,44 @@ async def set_text(key: str, language: str, value: str) -> None:
 MAX_EMOJI = 16  # флаги и составные смайлики занимают несколько символов
 
 
+async def set_texts(key: str, texts: dict[str, str], drop_icon: bool = False) -> dict[str, str]:
+    """Ставит тексты сразу на нескольких языках одним сохранением (для автоперевода).
+    Русский обязателен: если он не подходит — ValueError и ничего не меняется.
+    Неподходящие переводы пропускаются (там остаётся прежний текст); возвращает {язык: причина}.
+    drop_icon — убрать премиум-значок (админ поставил в текст другой обычный смайлик)."""
+    with_icon = False if drop_icon else None
+    error = validate_text(key, texts.get("ru"), with_icon=with_icon)
+    if error:
+        raise ValueError(error)
+    config = snapshot()
+    item = config["buttons"][key]
+    skipped = {}
+    for language, value in texts.items():
+        if language not in LANGUAGES:
+            continue
+        error = validate_text(key, value, with_icon=with_icon)
+        if error:
+            skipped[language] = error
+            continue
+        _put_text(item, key, language, clean_text(value))
+    if drop_icon:
+        item["icon"] = None
+    await _save(config)
+    return skipped
+
+
+async def reset_texts(key: str) -> None:
+    """Стандартные тексты на всех языках, но смайлик, который выбрал админ, остаётся."""
+    config = snapshot()
+    item = config["buttons"][key]
+    for language in LANGUAGES:
+        current = split_emoji(text(key, language))[0]
+        standard = tr(language, key)
+        rest = split_emoji(standard)[1]
+        _put_text(item, key, language, clean_text(f"{current} {rest}") if current else standard)
+    await _save(config)
+
+
 def is_emoji(value: str) -> bool:
     """Только смайлики: без букв, цифр и пробелов, и хотя бы один символ-картинка."""
     return (
@@ -420,6 +474,14 @@ async def set_emoji(key: str, value: str | None, custom_emoji_id: str | None = N
     item["icon"] = {"id": custom_emoji_id, "emoji": value} if custom_emoji_id else None
     if custom_emoji_id:
         config["icons_failed"] = False  # новый премиум-смайлик — пробуем значки снова
+        config["icons_only"] = False  # и снова с обычным смайликом, пока админ не увидит значок
+    await _save(config)
+
+
+async def set_icons_only(value: bool) -> None:
+    """True — на кнопках только премиум-значок, False — значок и обычный смайлик (надёжно)."""
+    config = snapshot()
+    config["icons_only"] = bool(value)
     await _save(config)
 
 
@@ -491,7 +553,8 @@ def plain_markup(markup: ReplyKeyboardMarkup) -> ReplyKeyboardMarkup:
         for btn in row:
             if btn.icon_custom_emoji_id:
                 emoji_char = fallback.get(btn.icon_custom_emoji_id)
-                label = f"{emoji_char} {btn.text}" if emoji_char else btn.text
+                has_emoji = bool(split_emoji(btn.text)[0])  # смайлик уже в тексте — второй не нужен
+                label = f"{emoji_char} {btn.text}" if emoji_char and not has_emoji else btn.text
                 btn = btn.model_copy(update={"text": label, "icon_custom_emoji_id": None})
             new_row.append(btn)
         rows.append(new_row)
