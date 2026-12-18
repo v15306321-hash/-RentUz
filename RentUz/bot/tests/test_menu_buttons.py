@@ -427,16 +427,19 @@ async def test_premium_emoji_from_panel(bot_env, fake_db):
     calls = await send_text(bot_env, "🔥", entities=premium())
     assert "Премиум-смайлик" in texts_of(calls)[0]
 
-    # На кнопке — премиум-значок, а текст без смайлика (чтобы не было двух значков); цвет на месте
-    btn = button_of(calls[0].reply_markup, "Найти недвижимость")
+    # На кнопке — премиум-значок И обычный смайлик в тексте: Telegram может молча не нарисовать
+    # значок (так и было вживую), и тогда кнопка не должна остаться без смайлика. Цвет на месте.
+    btn = button_of(calls[0].reply_markup, "🔥 Найти недвижимость")
     assert btn.icon_custom_emoji_id == PREMIUM_ID and btn.style == "success"
-    uz = button_of(main_menu_keyboard("uz"), "Ko'chmas mulk qidirish")
+    uz = button_of(main_menu_keyboard("uz"), "🔥 Ko'chmas mulk qidirish")
     assert uz.icon_custom_emoji_id == PREMIUM_ID
     payload = json.loads(FakeSession().prepare_value(main_menu_keyboard("ru"), bot=None, files={}))
-    assert {"text": "Найти недвижимость", "style": "success", "icon_custom_emoji_id": PREMIUM_ID} in sum(payload["keyboard"], [])
-    # Запасной обычный смайлик хранится в тексте
+    assert {"text": "🔥 Найти недвижимость", "style": "success",
+            "icon_custom_emoji_id": PREMIUM_ID} in sum(payload["keyboard"], [])
     assert menu_buttons.text("menu_search", "ru") == "🔥 Найти недвижимость"
     assert "премиум" in card_text_for("menu_search")
+    # Админу честно сказано, что увидят клиенты
+    assert "Что видят клиенты" in texts_of(calls)[0] and "Что видят клиенты" in card_text_for("menu_search")
 
     # Бот понимает и текст без смайлика (премиум-кнопка), и с обычным, и самый старый
     for text in ("Найти недвижимость", "🔥 Найти недвижимость", tr("ru", "menu_search"), "Ko'chmas mulk qidirish"):
@@ -544,3 +547,243 @@ async def test_panel_rejects_several_premium_emoji(bot_env, fake_db):
     calls = await send_text(bot_env, "🔥🔥", entities=entities)
     assert "один премиум-смайлик" in texts_of(calls)[0]
     assert menu_buttons.icon("menu_fee") is None
+
+
+def every_button(markup):
+    return [b for row in markup.keyboard for b in row]
+
+
+@pytest.mark.asyncio
+async def test_premium_never_leaves_button_without_emoji(bot_env, fake_db):
+    await menu_buttons.set_emoji("menu_search", "🔥", custom_emoji_id=PREMIUM_ID)
+    # По умолчанию каждая кнопка с премиум-значком несёт и обычный смайлик
+    for language in ("ru", "uz"):
+        for btn in every_button(main_menu_keyboard(language)):
+            if btn.icon_custom_emoji_id:
+                assert menu_buttons.split_emoji(btn.text)[0] == "🔥", btn.text
+
+    # Админ видит значок и убирает обычный смайлик — тогда текст без смайлика
+    calls = await press(bot_env, cb("icons_only", "menu_search", "1"))
+    assert menu_buttons.icons_only()
+    assert any(isinstance(c, SendMessage) and c.reply_markup for c in calls)  # сразу показали меню
+    btn = button_of(main_menu_keyboard("ru"), "Найти недвижимость")
+    assert btn.icon_custom_emoji_id == PREMIUM_ID
+    assert "только премиум-значок" in card_text_for("menu_search")
+    # Обе подписи по-прежнему работают
+    for text in ("Найти недвижимость", "🔥 Найти недвижимость"):
+        calls = await send_text(bot_env, text, user_id=CLIENT_ID)
+        assert tr("ru", "search_city_prompt") in texts_of(calls), text
+    # Переживает перезапуск
+    menu_buttons._config = menu_buttons.default_config()
+    await menu_buttons.load()
+    assert menu_buttons.icons_only()
+
+    # Значок пропал — админ возвращает обычный смайлик
+    await press(bot_env, cb("icons_only", "menu_search", "0"))
+    assert not menu_buttons.icons_only()
+    assert button_of(main_menu_keyboard("ru"), "🔥 Найти недвижимость").icon_custom_emoji_id == PREMIUM_ID
+
+    # Новый премиум-смайлик снова включает надёжный режим (со смайликом в тексте)
+    await menu_buttons.set_icons_only(True)
+    await menu_buttons.set_emoji("menu_search", "⭐", custom_emoji_id="999")
+    assert not menu_buttons.icons_only()
+    assert button_of(main_menu_keyboard("ru"), "⭐ Найти недвижимость").icon_custom_emoji_id == "999"
+
+
+@pytest.mark.asyncio
+async def test_plain_markup_does_not_double_emoji(bot_env, fake_db):
+    await menu_buttons.set_emoji("menu_search", "🔥", custom_emoji_id=PREMIUM_ID)
+    plain = menu_buttons.plain_markup(main_menu_keyboard("ru"))
+    btn = button_of(plain, "🔥 Найти недвижимость")
+    assert btn.icon_custom_emoji_id is None
+    await menu_buttons.set_icons_only(True)
+    plain = menu_buttons.plain_markup(main_menu_keyboard("ru"))
+    assert button_of(plain, "🔥 Найти недвижимость").icon_custom_emoji_id is None
+
+
+# ------------------------------------------------------------------ автоперевод (🌐 Текст на всех языках)
+
+import asyncio  # noqa: E402
+
+import menu_translate  # noqa: E402
+
+
+@pytest.fixture
+def ai(monkeypatch):
+    """Подменяем нейросеть: ответ задаётся в ai.answer, вызовы пишутся в ai.calls."""
+    class AI:
+        answer: dict | Exception = {}
+        calls: list = []
+
+    state = AI()
+    state.calls = []
+
+    async def fake_translate(text, languages, limit=40):
+        state.calls.append((text, list(languages)))
+        if isinstance(state.answer, Exception):
+            raise state.answer
+        return dict(state.answer)
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(menu_translate, "translate", fake_translate)
+    return state
+
+
+@pytest.mark.asyncio
+async def test_translate_without_key_says_so(bot_env, fake_db, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    calls = await press(bot_env, cb("translate", "menu_ad"))
+    assert any("GEMINI_API_KEY" in t for t in texts_of(calls))
+    # Состояние не включилось: следующий текст — обычное сообщение, кнопка не изменилась
+    await send_text(bot_env, "📢 Реклама у нас")
+    assert menu_buttons.text("menu_ad", "ru") == tr("ru", "menu_ad")
+    assert "🌐 Текст на всех языках (автоперевод)" in str(card_text_keyboard("menu_ad"))
+
+
+def card_text_keyboard(key):
+    from handlers.menu_admin import card_keyboard
+    return [b.text for row in card_keyboard(key).inline_keyboard for b in row]
+
+
+@pytest.mark.asyncio
+async def test_translate_full_with_emoji(bot_env, fake_db, ai):
+    ai.answer = {"uz": "Uyni ijaraga berish"}
+    await press(bot_env, cb("translate", "menu_ad"))
+    calls = await send_text(bot_env, "🏠 Сдать квартиру")
+    assert ai.calls == [("Сдать квартиру", ["uz"])]  # смайлик не отправляем в перевод
+    assert menu_buttons.text("menu_ad", "ru") == "🏠 Сдать квартиру"
+    assert menu_buttons.text("menu_ad", "uz") == "🏠 Uyni ijaraga berish"
+    assert "✅ Сохранено" in texts_of(calls)[-2] and "Не удалось" not in texts_of(calls)[-2]
+    for text in ("🏠 Сдать квартиру", "🏠 Uyni ijaraga berish", tr("ru", "menu_ad")):
+        assert menu_buttons.key_for_text(text) == "menu_ad", text
+
+    # Без смайлика в тексте — остаётся нынешний смайлик кнопки
+    await press(bot_env, cb("translate", "menu_ad"))
+    ai.answer = {"uz": "🙂 Ijaraga berish"}  # смайлик от нейросети не нужен — заменится нашим
+    await send_text(bot_env, "Сдать жильё")
+    assert menu_buttons.text("menu_ad", "ru") == "🏠 Сдать жильё"
+    assert menu_buttons.text("menu_ad", "uz") == "🏠 Ijaraga berish"
+
+
+@pytest.mark.asyncio
+async def test_translate_partial_failure_keeps_old_text(bot_env, fake_db, ai):
+    ai.answer = {}  # нейросеть не перевела
+    await press(bot_env, cb("translate", "menu_ad"))
+    calls = await send_text(bot_env, "🏠 Сдать квартиру")
+    assert menu_buttons.text("menu_ad", "ru") == "🏠 Сдать квартиру"
+    assert menu_buttons.text("menu_ad", "uz") == tr("uz", "menu_ad")
+    assert "⚠️ Не удалось перевести: 🇺🇿 узбекский" in texts_of(calls)[-2]
+
+    # Перевод совпал с другой кнопкой — его не ставим и объясняем почему
+    fee_emoji, fee_uz = menu_buttons.split_emoji(tr("uz", "menu_fee"))
+    ai.answer = {"uz": fee_uz}
+    await press(bot_env, cb("translate", "menu_ad"))
+    calls = await send_text(bot_env, f"{fee_emoji} Свой текст")
+    assert menu_buttons.text("menu_ad", "ru") == f"{fee_emoji} Свой текст"
+    assert menu_buttons.text("menu_ad", "uz") == tr("uz", "menu_ad")  # прежний
+    assert "уже есть у другой кнопки" in texts_of(calls)[-2]
+    assert menu_buttons.key_for_text(tr("uz", "menu_fee")) == "menu_fee"
+
+
+@pytest.mark.asyncio
+async def test_translate_ai_down_does_not_crash(bot_env, fake_db, ai):
+    ai.answer = RuntimeError("Gemini упал")
+    await press(bot_env, cb("translate", "menu_ad"))
+    calls = await send_text(bot_env, "🏠 Сдать квартиру")
+    assert menu_buttons.text("menu_ad", "ru") == "🏠 Сдать квартиру"
+    assert menu_buttons.text("menu_ad", "uz") == tr("uz", "menu_ad")
+    assert any("Не удалось перевести" in t for t in texts_of(calls))
+
+
+@pytest.mark.asyncio
+async def test_translate_too_long_and_reset(bot_env, fake_db, ai):
+    ai.answer = {"uz": "Uyni ijaraga berish"}
+    await press(bot_env, cb("translate", "menu_ad"))
+    calls = await send_text(bot_env, "🏠 " + "очень " * 10)
+    assert "Слишком длинно" in texts_of(calls)[0]
+    assert ai.calls == []  # нейросеть даже не спрашивали
+    # Всё ещё ждём текст — присылаем нормальный
+    await send_text(bot_env, "🏠 Сдать квартиру")
+    assert menu_buttons.text("menu_ad", "uz") == "🏠 Uyni ijaraga berish"
+
+    # «-» — стандартные тексты на всех языках, смайлик остаётся
+    await press(bot_env, cb("translate", "menu_ad"))
+    calls = await send_text(bot_env, "-")
+    assert menu_buttons.text("menu_ad", "ru") == "🏠 Реклама"
+    assert menu_buttons.text("menu_ad", "uz") == "🏠 Reklama"
+    assert "Вернул стандартные тексты" in texts_of(calls)[0]
+
+
+@pytest.mark.asyncio
+async def test_translate_new_plain_emoji_drops_premium(bot_env, fake_db, ai):
+    await menu_buttons.set_emoji("menu_ad", "🔥", custom_emoji_id=PREMIUM_ID)
+    ai.answer = {"uz": "Reklama joylash"}
+    await press(bot_env, cb("translate", "menu_ad"))
+    await send_text(bot_env, "Разместить рекламу")  # без смайлика — премиум остаётся
+    assert menu_buttons.icon("menu_ad") == {"id": PREMIUM_ID, "emoji": "🔥"}
+    assert menu_buttons.text("menu_ad", "uz") == "🔥 Reklama joylash"
+    await press(bot_env, cb("translate", "menu_ad"))
+    calls = await send_text(bot_env, "🏠 Разместить рекламу")  # другой смайлик — премиум убираем
+    assert menu_buttons.icon("menu_ad") is None
+    assert any("Премиум-смайлик убран" in t for t in texts_of(calls))
+
+
+class _FakeCompletions:
+    def __init__(self, answers):
+        self.answers = answers
+        self.models = []
+
+    async def create(self, model, messages, **kwargs):
+        self.models.append(model)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        if answer == "slow":
+            await asyncio.sleep(5)
+
+        class R:
+            pass
+        r = R()
+        msg = R()
+        msg.content = answer
+        choice = R()
+        choice.message = msg
+        r.choices = [choice]
+        return r
+
+
+def _fake_client(monkeypatch, answers):
+    completions = _FakeCompletions(answers)
+
+    class Chat:
+        pass
+
+    class Client:
+        chat = Chat()
+    Client.chat.completions = completions
+    monkeypatch.setattr(menu_translate, "_get_client", lambda: Client)
+    return completions
+
+
+@pytest.mark.asyncio
+async def test_translate_module_models_json_and_timeout(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODELS", "m1,m2")
+    # первая модель упала — отвечает вторая, JSON в ```json … ```
+    completions = _fake_client(monkeypatch, [RuntimeError("404"), '```json\n{"uz": " Uy  ijarasi "}\n```'])
+    assert await menu_translate.translate("Аренда", ["uz"]) == {"uz": "Uy ijarasi"}
+    assert completions.models == ["m1", "m2"]
+    # мусор вместо JSON — пусто, без ошибки
+    _fake_client(monkeypatch, ["не json", "[]"])
+    assert await menu_translate.translate("Аренда", ["uz"]) == {}
+    # дольше таймаута — пусто
+    monkeypatch.setattr(menu_translate, "TIMEOUT", 0.1)
+    _fake_client(monkeypatch, ["slow", "slow"])
+    assert await menu_translate.translate("Аренда", ["uz"]) == {}
+
+
+@pytest.mark.asyncio
+async def test_translate_module_without_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert not menu_translate.is_configured()
+    with pytest.raises(menu_translate.TranslateUnavailable):
+        await menu_translate.translate("Аренда", ["uz"])
